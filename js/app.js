@@ -1,0 +1,305 @@
+/**
+ * SIDI-CAM — Point d'entrée principal connecté à l'API SQLite
+ * Master Design SARL — Yaoundé, Cameroun
+ */
+(function (global) {
+  'use strict';
+
+  let toastTimer = null;
+
+  function showToast(msg) {
+    const el = document.getElementById('toastNotice');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add('is-visible');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      el.classList.remove('is-visible');
+    }, 3200);
+  }
+
+  function openB2bModal(tierName) {
+    const modal = document.getElementById('b2bModal');
+    const backdrop = document.getElementById('globalBackdrop');
+    const tierInput = document.getElementById('b2bTierInput');
+    if (!modal) return;
+    if (tierInput) tierInput.value = tierName || 'Offre Pro / B2B';
+    modal.classList.add('is-open');
+    if (backdrop) backdrop.classList.add('is-open');
+  }
+
+  function closeB2bModal() {
+    const modal = document.getElementById('b2bModal');
+    const backdrop = document.getElementById('globalBackdrop');
+    if (modal) modal.classList.remove('is-open');
+    const cartOpen = document.getElementById('cartDrawer')?.classList.contains('is-open');
+    const planOpen = document.getElementById('planDetailModal')?.classList.contains('is-open');
+    const trackOpen = document.getElementById('trackOrderModal')?.classList.contains('is-open');
+    if (backdrop && !cartOpen && !planOpen && !trackOpen) {
+      backdrop.classList.remove('is-open');
+    }
+  }
+
+  function openTrackModal(prefillOrderId, prefillContact) {
+    const modal = document.getElementById('trackOrderModal');
+    const backdrop = document.getElementById('globalBackdrop');
+    if (!modal) return;
+    const idEl = document.getElementById('trackOrderIdInput');
+    const contactEl = document.getElementById('trackContactInput');
+    if (prefillOrderId && idEl) idEl.value = prefillOrderId;
+    if (prefillContact && contactEl) contactEl.value = prefillContact;
+    modal.classList.add('is-open');
+    if (backdrop) backdrop.classList.add('is-open');
+    if (prefillOrderId && prefillContact) {
+      submitTrackOrder(prefillOrderId, prefillContact);
+    }
+  }
+
+  function closeTrackModal() {
+    const modal = document.getElementById('trackOrderModal');
+    const backdrop = document.getElementById('globalBackdrop');
+    if (modal) modal.classList.remove('is-open');
+    const cartOpen = document.getElementById('cartDrawer')?.classList.contains('is-open');
+    const planOpen = document.getElementById('planDetailModal')?.classList.contains('is-open');
+    const b2bOpen = document.getElementById('b2bModal')?.classList.contains('is-open');
+    if (backdrop && !cartOpen && !planOpen && !b2bOpen) {
+      backdrop.classList.remove('is-open');
+    }
+  }
+
+  function escTrack(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  async function submitTrackOrder(orderId, contact) {
+    const resultEl = document.getElementById('trackOrderResult');
+    const submitBtn = document.getElementById('trackSubmitBtn');
+    if (!resultEl) return;
+    if (submitBtn) submitBtn.disabled = true;
+    resultEl.innerHTML = '<div style="font-size:0.86rem;color:var(--md-warm-anthracite);">Recherche du dossier en cours...</div>';
+    try {
+      const res = await fetch('/api/public/track-order', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderId, contact }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.order) {
+        resultEl.innerHTML = `<div style="padding:12px 14px;border-radius:6px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;font-size:0.84rem;font-weight:600;">${escTrack(data.error || 'Commande introuvable.')}</div>`;
+        return;
+      }
+      const o = data.order;
+      const formatFCFA = global.SIDICAM.i18n.formatFCFA;
+      const stepIndex = o.status === 'Livré' ? 3 : o.status === 'En modification' ? 2 : 1;
+      const stepStyle = (n) =>
+        `padding:8px 10px;border-radius:6px;font-size:0.74rem;font-weight:700;text-align:center;border:1px solid ${
+          n <= stepIndex ? '#3d879b' : 'rgba(4,46,56,0.15)'
+        };background:${n <= stepIndex ? 'rgba(61,135,155,0.14)' : '#f5f7f8'};color:${
+          n <= stepIndex ? '#042e38' : '#6e695e'
+        };`;
+
+      const deliverablesHtml =
+        o.status === 'Livré'
+          ? `<div style="margin-top:14px;padding-top:12px;border-top:1px solid rgba(4,46,56,0.12);">
+              <div style="font-size:0.78rem;font-weight:700;text-transform:uppercase;color:#042e38;margin-bottom:8px;">Téléchargement sécurisé du dossier (liens valables 30 min)</div>
+              ${
+                o.deliverables && o.deliverables.length > 0
+                  ? o.deliverables
+                      .map((d) =>
+                        d.downloadUrl
+                          ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;background:#f5f7f8;border-radius:6px;margin-bottom:6px;font-size:0.82rem;">
+                               <span>✓ ${escTrack(d.label)}</span>
+                               <a href="${escTrack(d.downloadUrl)}" class="btn btn-primary btn-sm" style="padding:5px 10px;font-size:0.75rem;">Télécharger</a>
+                             </div>`
+                          : `<div style="padding:7px 10px;background:#f5f7f8;border-radius:6px;margin-bottom:6px;font-size:0.8rem;color:#6e695e;">📄 ${escTrack(d.label)} (${escTrack(d.filename)})</div>`
+                      )
+                      .join('')
+                  : '<div style="font-size:0.82rem;color:#6e695e;">Dossier livré — contactez Master Design si vous souhaitez un renvoi par email.</div>'
+              }
+            </div>`
+          : `<div style="margin-top:12px;padding:10px 12px;border-radius:6px;background:rgba(61,135,155,0.09);font-size:0.8rem;color:#042e38;">
+               ⏳ Les liens de téléchargement sécurisés apparaîtront ici dès que l’ingénieur référent aura validé et livré le dossier final.
+             </div>`;
+
+      resultEl.innerHTML = `
+        <div style="border:1px solid rgba(4,46,56,0.16);border-top:3px solid #3d879b;border-radius:8px;padding:16px;background:#ffffff;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div>
+              <div style="font-family:var(--font-display);font-size:1.1rem;color:#042e38;">${escTrack(o.id)} · ${escTrack(o.planName)}</div>
+              <div style="font-size:0.8rem;color:#6e695e;">${escTrack(o.client)} (${escTrack(o.city)}) · ${escTrack(o.date)}</div>
+            </div>
+            <strong style="font-family:var(--font-display);font-size:1.15rem;color:#042e38;">${formatFCFA(o.amount)}</strong>
+          </div>
+
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px;">
+            <div style="${stepStyle(1)}">1. Payé / Enregistré</div>
+            <div style="${stepStyle(2)}">2. Adaptation FlexPlan</div>
+            <div style="${stepStyle(3)}">3. Dossier Livré</div>
+          </div>
+
+          <div style="margin-top:12px;font-size:0.82rem;color:#333334;display:grid;gap:4px;">
+            <div><strong>Ingénieur référent :</strong> ${escTrack(o.engineer)}</div>
+            <div><strong>Paiement :</strong> ${escTrack(o.payment)} · <strong>Statut actuel :</strong> <span style="color:#3d879b;font-weight:700;">${escTrack(o.status)}</span></div>
+            ${o.qrCodeId ? `<div><strong>Certificat QR Mairie :</strong> ${escTrack(o.qrCodeId)}</div>` : ''}
+            ${o.flexOptions && o.flexOptions.length > 0 ? `<div><strong>Options FlexPlan :</strong> ${escTrack(o.flexOptions.join(', '))}</div>` : ''}
+          </div>
+          ${deliverablesHtml}
+        </div>
+      `;
+    } catch (_) {
+      resultEl.innerHTML = '<div style="font-size:0.84rem;color:#991b1b;">Impossible de joindre le serveur de suivi.</div>';
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
+  }
+
+  async function hydrateFromApi() {
+    if (global.location && global.location.protocol === 'file:') return;
+    try {
+      const res = await fetch('/api/public/bootstrap', { cache: 'no-store' });
+      if (!res.ok) return;
+      const payload = await res.json();
+      if (Array.isArray(payload.plans) && payload.plans.length > 0) {
+        global.SIDICAM.data.PLANS = payload.plans;
+        const heroPlanCount = document.querySelector('.hero-stat-val');
+        if (heroPlanCount) {
+          heroPlanCount.textContent = `${payload.plans.length}+`;
+        }
+      }
+      if (payload.simulatorConfig) {
+        global.SIDICAM.data.SIMULATOR_CONFIG = payload.simulatorConfig;
+      }
+    } catch (_) {
+      // Graceful fallback to static js/data.js dataset
+    }
+  }
+
+  function bindGlobalUi() {
+    // Language switcher
+    document.querySelectorAll('.lang-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        global.SIDICAM.i18n.setLang(btn.dataset.lang);
+      });
+    });
+
+    // Mobile nav toggle
+    const mobileMenuBtn = document.getElementById('mobileMenuBtn');
+    const mainNav = document.getElementById('mainNav');
+    if (mobileMenuBtn && mainNav) {
+      mobileMenuBtn.addEventListener('click', () => {
+        mainNav.classList.toggle('is-open');
+      });
+      mainNav.querySelectorAll('a').forEach((a) => {
+        a.addEventListener('click', () => mainNav.classList.remove('is-open'));
+      });
+    }
+
+    // Backdrop dismisses modals & drawer
+    const backdrop = document.getElementById('globalBackdrop');
+    if (backdrop) {
+      backdrop.addEventListener('click', () => {
+        global.SIDICAM.cart.closeDrawer();
+        global.SIDICAM.catalog.closePlanModal();
+        closeB2bModal();
+        closeTrackModal();
+      });
+    }
+
+    // Escape key closes overlays
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        global.SIDICAM.cart.closeDrawer();
+        global.SIDICAM.catalog.closePlanModal();
+        closeB2bModal();
+        closeTrackModal();
+        document.getElementById('filterPanel')?.classList.remove('is-open');
+      }
+    });
+
+    // Order tracking modal controls
+    document.getElementById('openTrackOrderBtn')?.addEventListener('click', () => openTrackModal());
+    document.getElementById('closeTrackOrderBtn')?.addEventListener('click', closeTrackModal);
+    document.getElementById('trackOrderForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const orderId = document.getElementById('trackOrderIdInput')?.value.trim() || '';
+      const contact = document.getElementById('trackContactInput')?.value.trim() || '';
+      submitTrackOrder(orderId, contact);
+    });
+
+    // Pro / B2B CTA opens real demo request modal persisted in SQLite
+    document.querySelectorAll('.pro-cta-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const card = btn.closest('.pro-card');
+        const tier = card?.querySelector('h3')?.textContent?.trim() || 'Offre Pro / B2B';
+        openB2bModal(tier);
+      });
+    });
+
+    const closeB2bBtn = document.getElementById('closeB2bModalBtn');
+    if (closeB2bBtn) closeB2bBtn.addEventListener('click', closeB2bModal);
+
+    const b2bForm = document.getElementById('b2bLeadForm');
+    if (b2bForm) {
+      b2bForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const submitBtn = document.getElementById('b2bSubmitBtn');
+        const body = {
+          tier: document.getElementById('b2bTierInput')?.value || 'Offre Pro / B2B',
+          name: document.getElementById('b2bNameInput')?.value.trim() || '',
+          organization: document.getElementById('b2bOrgInput')?.value.trim() || '',
+          phone: document.getElementById('b2bPhoneInput')?.value.trim() || '',
+          city: document.getElementById('b2bCityInput')?.value.trim() || '',
+          email: document.getElementById('b2bEmailInput')?.value.trim() || '',
+          message: document.getElementById('b2bMsgInput')?.value.trim() || '',
+        };
+        if (submitBtn) submitBtn.disabled = true;
+        try {
+          const res = await fetch('/api/leads', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+          });
+          if (!res.ok) throw new Error('Envoi impossible');
+          b2bForm.reset();
+          closeB2bModal();
+          showToast(global.SIDICAM.i18n.t('pro.toast'));
+        } catch (_) {
+          showToast('Impossible de joindre le serveur. Réessayez dans un instant.');
+        } finally {
+          if (submitBtn) submitBtn.disabled = false;
+        }
+      });
+    }
+  }
+
+  global.SIDICAM_ON_LANG_CHANGE = function () {
+    global.SIDICAM.catalog.refreshLanguage();
+    global.SIDICAM.flexplan.refreshLanguage();
+    global.SIDICAM.simulator.calculate();
+    global.SIDICAM.cart.render();
+  };
+
+  document.addEventListener('DOMContentLoaded', async () => {
+    await hydrateFromApi();
+    bindGlobalUi();
+    global.SIDICAM.cart.init();
+    global.SIDICAM.catalog.init();
+    global.SIDICAM.flexplan.init();
+    global.SIDICAM.simulator.init();
+
+    // Auto-open order tracker when coming back from a paid FCFA receipt
+    const params = new URLSearchParams(global.location.search);
+    const trackId = params.get('track');
+    const trackContact = params.get('contact');
+    if (trackId) {
+      openTrackModal(trackId, trackContact || '');
+    }
+  });
+
+  global.SIDICAM = global.SIDICAM || {};
+  global.SIDICAM.app = { showToast, openB2bModal, closeB2bModal, openTrackModal, closeTrackModal };
+})(window);

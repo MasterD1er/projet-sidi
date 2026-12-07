@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Paiement FCFA &amp; Reçu | SIDI-CAM — Master Design | Design your future</title>
+  <link rel="icon" type="image/png" href="public/logo-master-design.png" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Oswald:wght@500;600;700&family=Saira+Stencil+One&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="styles/tokens.css" />
+  <link rel="stylesheet" href="styles/main.css" />
+  <style>
+    body { background: var(--md-bg-page); min-height: 100vh; display: flex; flex-direction: column; }
+    .pay-wrap { max-width: 780px; width: 100%; margin: 32px auto 60px; padding: 0 16px; flex: 1; }
+    .pay-card { background: var(--md-white); border: 1px solid var(--md-border-strong); border-top: 4px solid var(--md-anthracite-blue); border-radius: var(--radius-lg); overflow: hidden; box-shadow: var(--shadow-md); }
+    .pay-head { background: var(--md-anthracite-blue); color: var(--md-white); padding: 22px 26px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+    .pay-body { padding: 26px; }
+    .channel-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin: 14px 0 18px; }
+    .channel-btn { border: 1.5px solid var(--md-border-strong); border-radius: var(--radius-md); padding: 12px 14px; background: var(--md-white); text-align: left; cursor: pointer; transition: all 0.16s ease; display: flex; align-items: center; gap: 10px; }
+    .channel-btn:hover { border-color: var(--md-dark-cyan); }
+    .channel-btn.is-active { border-color: var(--md-dark-cyan); background: rgba(61, 135, 155, 0.08); box-shadow: 0 0 0 2px rgba(61, 135, 155, 0.15); }
+    .channel-dot { width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; font-weight: 800; font-size: 0.72rem; flex-shrink: 0; }
+    .dot-mtn { background: #ffcc00; color: #042e38; }
+    .dot-om { background: #ff7900; color: #ffffff; }
+    .dot-card { background: #042e38; color: #ffffff; }
+    .dot-bank { background: #3d879b; color: #ffffff; }
+    .pay-summary-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; margin: 14px 0; }
+    .pay-summary-table th, .pay-summary-table td { padding: 10px 8px; border-bottom: 1px solid var(--md-border); text-align: left; }
+    .pay-summary-table th { font-size: 0.75rem; text-transform: uppercase; color: var(--md-warm-anthracite); }
+    .pay-total-banner { background: var(--md-bg-subtle); border: 1px solid var(--md-border); border-radius: var(--radius-md); padding: 14px 18px; display: flex; align-items: center; justify-content: space-between; margin: 16px 0; }
+    .pay-total-val { font-family: var(--font-display); font-size: 1.75rem; color: var(--md-anthracite-blue); }
+    .sandbox-box { background: #f8fafb; border: 1px dashed var(--md-dark-cyan); border-radius: var(--radius-md); padding: 16px; margin-top: 16px; }
+    .receipt-stamp { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: var(--radius-pill); background: #ecfdf5; border: 1px solid #10b981; color: #065f46; font-weight: 700; font-size: 0.82rem; }
+    .receipt-meta-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; background: var(--md-bg-page); border: 1px solid var(--md-border); border-radius: var(--radius-md); padding: 14px 16px; margin: 16px 0; font-size: 0.84rem; }
+    .no-print-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+    @media (max-width: 600px) { .channel-grid, .receipt-meta-grid { grid-template-columns: 1fr; } }
+    @media print {
+      body { background: #ffffff; }
+      .site-header, .no-print, .no-print-actions { display: none !important; }
+      .pay-wrap { margin: 0; max-width: 100%; padding: 0; }
+      .pay-card { box-shadow: none; border: 1px solid #cbd5e1; }
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header no-print">
+    <div class="container header-main" style="padding: 12px 0;">
+      <a href="index.html" class="brand-lockup">
+        <div class="md-logo-slot" title="Master Design SARL — Design your future">
+          <img src="public/logo-master-design-3d.jpg" alt="Master Design — Design your future" class="md-logo-img" />
+        </div>
+        <div>
+          <div class="brand-text-main">
+            <span class="brand-sidi">SIDI-CAM</span>
+            <span class="brand-tag">PAIEMENT SÉCURISÉ FCFA</span>
+          </div>
+          <div class="brand-sub">Master Design SARL · Design your future</div>
+        </div>
+      </a>
+      <a href="index.html" class="btn btn-outline btn-sm">← Retour au catalogue</a>
+    </div>
+  </header>
+
+  <main class="pay-wrap">
+    <div id="paymentRoot" class="pay-card">
+      <div class="pay-body" style="text-align:center;padding:48px 20px;">
+        Chargement de votre transaction FCFA...
+      </div>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const CHANNELS = [
+        { id: 'mtn_momo', dot: 'dot-mtn', code: 'MTN', name: 'MTN Mobile Money', hint: 'Validation USSD *126# (Cameroun)' },
+        { id: 'orange_money', dot: 'dot-om', code: 'OM', name: 'Orange Money', hint: 'Validation USSD #150# (Cameroun)' },
+        { id: 'card', dot: 'dot-card', code: 'VISA', name: 'Carte Visa / Mastercard', hint: 'Paiement 3D-Secure international & diaspora' },
+        { id: 'bank', dot: 'dot-bank', code: 'RIB', name: 'Virement bancaire', hint: 'Compte Master Design SARL — Yaoundé' },
+      ];
+
+      let payment = null;
+      let selectedChannel = 'mtn_momo';
+      let busy = false;
+
+      function formatFCFA(amount) {
+        return Math.round(Number(amount) || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' FCFA';
+      }
+
+      function esc(str) {
+        return String(str == null ? '' : str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function getTxId() {
+        return new URLSearchParams(window.location.search).get('tx') || '';
+      }
+
+      async function loadPayment() {
+        const tx = getTxId();
+        const root = document.getElementById('paymentRoot');
+        if (!tx) {
+          root.innerHTML = '<div class="pay-body" style="text-align:center;padding:40px;"><h2>Aucune transaction sélectionnée</h2><a href="index.html" class="btn btn-primary" style="margin-top:12px;">Retour au catalogue</a></div>';
+          return;
+        }
+        try {
+          const res = await fetch('/api/payments/' + encodeURIComponent(tx), { cache: 'no-store' });
+          const data = await res.json();
+          if (!res.ok || !data.payment) throw new Error(data.error || 'Transaction introuvable');
+          payment = data.payment;
+          selectedChannel = payment.channel || 'mtn_momo';
+          render();
+        } catch (err) {
+          root.innerHTML = `<div class="pay-body" style="text-align:center;padding:40px;"><h2>${esc(err.message)}</h2><a href="index.html" class="btn btn-primary" style="margin-top:12px;">Retour au catalogue</a></div>`;
+        }
+      }
+
+      async function triggerSandboxOutcome(outcome) {
+        if (!payment || busy) return;
+        busy = true;
+        render();
+        try {
+          const res = await fetch('/api/payments/' + encodeURIComponent(payment.id) + '/sandbox-complete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ outcome, channel: selectedChannel }),
+          });
+          const data = await res.json();
+          if (!res.ok || !data.payment) throw new Error(data.error || 'Erreur de validation');
+          payment = data.payment;
+        } catch (err) {
+          alert(err.message);
+        } finally {
+          busy = false;
+          render();
+        }
+      }
+
+      function renderOrdersRows(orders) {
+        return (orders || [])
+          .map(
+            (o) => `
+              <tr>
+                <td>
+                  <strong>${esc(o.planName)}</strong>
+                  <div style="font-size:0.76rem;color:var(--md-warm-anthracite);">Réf. ${esc(o.id)} · Plan ${esc(o.planId)}</div>
+                  ${o.flexOptions && o.flexOptions.length > 0 ? `<div style="font-size:0.74rem;color:var(--md-dark-cyan);margin-top:2px;">FlexPlan : ${esc(o.flexOptions.join(', '))}</div>` : ''}
+                </td>
+                <td><span style="font-size:0.78rem;font-weight:700;color:var(--md-anthracite-blue);">${esc(o.status)}</span></td>
+                <td style="text-align:right;font-family:var(--font-display);font-size:1rem;white-space:nowrap;">${formatFCFA(o.amount)}</td>
+              </tr>
+            `
+          )
+          .join('');
+      }
+
+      function render() {
+        const root = document.getElementById('paymentRoot');
+        if (!payment) return;
+
+        // ==================== OFFICIAL PRINTABLE RECEIPT (PAID) ====================
+        if (payment.status === 'paid') {
+          const paidDate = payment.paidAt
+            ? new Date(payment.paidAt).toLocaleString('fr-FR')
+            : new Date().toLocaleString('fr-FR');
+          const primaryOrderRef = (payment.orderIds && payment.orderIds[0]) || '';
+          const trackUrl = `index.html?track=${encodeURIComponent(primaryOrderRef)}&contact=${encodeURIComponent(payment.customerPhone || payment.customerEmail || '')}`;
+
+          root.innerHTML = `
+            <div class="pay-head">
+              <div style="display:flex;align-items:center;gap:14px;">
+                <div class="md-logo-slot md-logo-slot--dark" style="width:56px;height:56px;">
+                  <img src="public/logo-master-design-3d.jpg" alt="Master Design" class="md-logo-img" />
+                </div>
+                <div>
+                  <div style="font-family:var(--font-display);font-size:1.3rem;letter-spacing:0.05em;">REÇU DE PAIEMENT OFFICIEL</div>
+                  <div style="font-size:0.78rem;opacity:0.8;">Master Design SARL · Yaoundé, Cameroun · Design your future</div>
+                </div>
+              </div>
+              <div class="receipt-stamp">✓ PAIEMENT CONFIRMÉ</div>
+            </div>
+
+            <div class="pay-body">
+              <div class="receipt-meta-grid">
+                <div><strong>N° de Reçu :</strong> ${esc(payment.receiptNumber || payment.id)}</div>
+                <div><strong>Date &amp; Heure :</strong> ${esc(paidDate)}</div>
+                <div><strong>Client :</strong> ${esc(payment.customerName)} (${esc(payment.customerCity)})</div>
+                <div><strong>Contact :</strong> ${esc([payment.customerPhone, payment.customerEmail].filter(Boolean).join(' · '))}</div>
+                <div><strong>Mode de règlement :</strong> ${esc(payment.channelLabel)}</div>
+                <div><strong>Réf. Transaction :</strong> ${esc(payment.id)}</div>
+              </div>
+
+              <table class="pay-summary-table">
+                <thead>
+                  <tr>
+                    <th>Dossier &amp; Prestations SIDI-CAM</th>
+                    <th>Statut</th>
+                    <th style="text-align:right;">Montant FCFA</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${renderOrdersRows(payment.orders)}
+                </tbody>
+              </table>
+
+              <div class="pay-total-banner">
+                <div>
+                  <div style="font-size:0.76rem;text-transform:uppercase;font-weight:700;color:var(--md-warm-anthracite);">Total réglé (XAF)</div>
+                  <div style="font-size:0.76rem;color:var(--md-dark-cyan);">Confirmation webhook HMAC-SHA256 validée</div>
+                </div>
+                <div class="pay-total-val">${formatFCFA(payment.amount)}</div>
+              </div>
+
+              <p style="font-size:0.8rem;color:var(--md-warm-anthracite);line-height:1.55;margin:10px 0 0;">
+                Conservez votre référence commande (<strong>${esc(primaryOrderRef)}</strong>) pour suivre la livraison numérique de votre dossier (PDF, DWG, Note de calcul ONIGC &amp; DQE) sous 48h–72h ouvrées.
+              </p>
+
+              <div class="no-print-actions">
+                <button type="button" class="btn btn-primary" onclick="window.print()">🖨️ Imprimer / Enregistrer le reçu PDF</button>
+                <a href="${trackUrl}" class="btn btn-secondary">Suivre ma commande →</a>
+                <a href="index.html#catalogue" class="btn btn-outline">Retour au catalogue</a>
+              </div>
+            </div>
+          `;
+          return;
+        }
+
+        // ==================== FAILED / CANCELLED ====================
+        if (payment.status === 'failed' || payment.status === 'cancelled') {
+          root.innerHTML = `
+            <div class="pay-head">
+              <div>
+                <div style="font-family:var(--font-display);font-size:1.3rem;">PAIEMENT NON FINALISÉ</div>
+                <div style="font-size:0.8rem;opacity:0.8;">Transaction ${esc(payment.id)}</div>
+              </div>
+              <span style="padding:5px 12px;border-radius:999px;background:#fee2e2;color:#991b1b;font-weight:700;font-size:0.78rem;">
+                ${payment.status === 'cancelled' ? 'Annulé' : 'Échec opérateur'}
+              </span>
+            </div>
+            <div class="pay-body">
+              <p style="font-size:0.9rem;color:var(--md-surface-dark);">
+                Aucun montant n'a été débité. Vous pouvez relancer le règlement depuis votre panier ou réessayer le paiement maintenant.
+              </p>
+              <div class="no-print-actions">
+                <button type="button" class="btn btn-primary" id="retryPayBtn">Réessayer le paiement FCFA</button>
+                <a href="index.html#catalogue" class="btn btn-outline">Retour au catalogue</a>
+              </div>
+            </div>
+          `;
+          document.getElementById('retryPayBtn')?.addEventListener('click', () => triggerSandboxOutcome('paid'));
+          return;
+        }
+
+        // ==================== PENDING CHECKOUT ====================
+        const activeChan = CHANNELS.find((c) => c.id === selectedChannel) || CHANNELS[0];
+        root.innerHTML = `
+          <div class="pay-head">
+            <div>
+              <div style="font-family:var(--font-display);font-size:0.78rem;letter-spacing:0.08em;color:#7fd0e6;">PASSERELLE DE PAIEMENT FCFA (XAF)</div>
+              <div style="font-family:var(--font-display);font-size:1.45rem;margin-top:2px;">Finaliser votre commande SIDI-CAM</div>
+            </div>
+            <div style="text-align:right;">
+              <div style="font-size:0.72rem;opacity:0.78;">Réf. transaction</div>
+              <div style="font-family:var(--font-display);font-size:0.95rem;">${esc(payment.id)}</div>
+            </div>
+          </div>
+
+          <div class="pay-body">
+            <div style="font-size:0.86rem;color:var(--md-warm-anthracite);">
+              Client : <strong style="color:var(--md-anthracite-blue);">${esc(payment.customerName)}</strong> · ${esc(payment.customerPhone)} · ${esc(payment.customerCity)}
+            </div>
+
+            <table class="pay-summary-table">
+              <thead>
+                <tr>
+                  <th>Dossier sélectionné</th>
+                  <th>Statut</th>
+                  <th style="text-align:right;">Montant</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${renderOrdersRows(payment.orders)}
+              </tbody>
+            </table>
+
+            <div class="pay-total-banner">
+              <span style="font-weight:700;color:var(--md-anthracite-blue);">Montant total à régler</span>
+              <span class="pay-total-val">${formatFCFA(payment.amount)}</span>
+            </div>
+
+            <div style="font-size:0.8rem;font-weight:700;text-transform:uppercase;color:var(--md-anthracite-blue);">
+              Choisissez votre opérateur de paiement
+            </div>
+            <div class="channel-grid">
+              ${CHANNELS.map(
+                (ch) => `
+                  <button type="button" class="channel-btn ${ch.id === selectedChannel ? 'is-active' : ''}" data-chan="${ch.id}">
+                    <span class="channel-dot ${ch.dot}">${ch.code}</span>
+                    <div>
+                      <div style="font-weight:700;font-size:0.88rem;color:var(--md-anthracite-blue);">${ch.name}</div>
+                      <div style="font-size:0.72rem;color:var(--md-warm-anthracite);">${ch.hint}</div>
+                    </div>
+                  </button>
+                `
+              ).join('')}
+            </div>
+
+            <div class="sandbox-box">
+              <div style="font-size:0.75rem;font-weight:700;text-transform:uppercase;color:var(--md-dark-cyan);margin-bottom:6px;">
+                Mode Passerelle Locale (Sandbox Cameroun · Webhook HMAC-SHA256 réel)
+              </div>
+              <p style="margin:0 0 12px;font-size:0.82rem;color:var(--md-surface-dark);line-height:1.5;">
+                Opérateur sélectionné : <strong>${esc(activeChan.name)}</strong> (${esc(activeChan.hint)}).
+                Cliquez ci-dessous pour simuler la confirmation opérateur : le serveur exécutera le webhook signé, passera automatiquement votre commande à <strong>Payé / En modification</strong> et générera votre reçu officiel FCFA.
+              </p>
+              <div style="display:flex;flex-wrap:wrap;gap:10px;">
+                <button type="button" class="btn btn-primary" id="confirmPayBtn" ${busy ? 'disabled' : ''}>
+                  ${busy ? 'Traitement du webhook...' : '✓ Confirmer le paiement (' + formatFCFA(payment.amount) + ')'}
+                </button>
+                <button type="button" class="btn btn-outline" id="cancelPayBtn" ${busy ? 'disabled' : ''}>
+                  ✕ Simuler une annulation
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+
+        document.querySelectorAll('[data-chan]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            selectedChannel = btn.getAttribute('data-chan');
+            render();
+          });
+        });
+        document.getElementById('confirmPayBtn')?.addEventListener('click', () => triggerSandboxOutcome('paid'));
+        document.getElementById('cancelPayBtn')?.addEventListener('click', () => triggerSandboxOutcome('cancelled'));
+      }
+
+      document.addEventListener('DOMContentLoaded', loadPayment);
+    })();
+  </script>
+</body>
+</html>

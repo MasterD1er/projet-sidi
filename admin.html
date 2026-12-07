@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SIDI-CAM Admin — Master Design | Design your future</title>
+  <link rel="icon" type="image/png" href="public/logo-master-design.png" />
+  <link rel="apple-touch-icon" href="public/logo-master-design.png" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Oswald:wght@500;600;700&family=Saira+Stencil+One&display=swap" rel="stylesheet" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="admin/admin.css" />
+</head>
+<body>
+  <div id="admin-root"></div>
+
+  <!-- React 18 + HTM (Zero-build UMD runtime) -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/htm@3.1.1/dist/htm.umd.js"></script>
+
+  <!-- SIDI-CAM Back-Office Modules -->
+  <script src="admin/data.js"></script>
+  <script src="admin/components/QrRegistryView.js"></script>
+  <script src="admin/components/Sidebar.js"></script>
+  <script src="admin/components/DashboardView.js"></script>
+  <script src="admin/components/ProjectFormEditor.js"></script>
+  <script src="admin/components/ProjectsView.js"></script>
+  <script src="admin/components/OrdersView.js"></script>
+  <script src="admin/components/PricingView.js"></script>
+  <script src="admin/components/UsersView.js"></script>
+  <script src="admin/components/LoginView.js"></script>
+  <script src="admin/app.js"></script>
+</body>
+</html>

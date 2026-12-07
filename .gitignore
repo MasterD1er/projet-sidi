@@ -1,0 +1,37 @@
+# Dépendances Node.js
+node_modules/
+
+# Variables d'environnement & secrets locaux
+.env
+.env.*
+!.env.example
+
+# Base de données SQLite locale (données, sessions actives, WAL/SHM)
+data/*.db
+data/*.db-shm
+data/*.db-wal
+data/*.sqlite*
+
+# Fichiers téléversés à l'exécution & livrables privés clients
+uploads/
+
+# Dossiers de travail locaux & pièces sources non référencées par le code
+2- Corrections/
+3- Public/
+4- Test de fonctionnement/
+admin/1- Dossiers des projets/
+
+# Journaux (logs)
+logs/
+*.log
+npm-debug.log*
+
+# Fichiers système & éditeurs
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
+*~

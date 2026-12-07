@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3d879b" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#edf1f3" />
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#042e38" stroke-width="0.6" stroke-opacity="0.1" />
+    </pattern>
+    <pattern id="btc" width="28" height="12" patternUnits="userSpaceOnUse">
+      <rect width="28" height="12" fill="#6e695e" fill-opacity="0.18" />
+      <path d="M0 6h28M14 0v6M0 6v6M28 6v6" stroke="#6e695e" stroke-width="0.7" stroke-opacity="0.35" />
+    </pattern>
+  </defs>
+
+  <rect width="800" height="500" fill="url(#sky)" />
+  <rect width="800" height="500" fill="url(#grid)" />
+
+  <!-- Ground & Courtyard -->
+  <rect x="0" y="390" width="800" height="110" fill="#e5e7e8" />
+  <line x1="60" y1="390" x2="740" y2="390" stroke="#042e38" stroke-width="2.5" />
+  <rect x="145" y="378" width="510" height="12" fill="#6e695e" />
+
+  <!-- Main Eco-Home BTC Body -->
+  <rect x="170" y="218" width="460" height="160" fill="#ffffff" stroke="#042e38" stroke-width="2.5" />
+  <rect x="170" y="218" width="460" height="160" fill="url(#btc)" />
+
+  <!-- Ventilated Clerestory & Roof -->
+  <polygon points="120,218 400,115 680,218" fill="#042e38" />
+  <polygon points="138,218 400,126 662,218" fill="#3d879b" fill-opacity="0.25" />
+  <rect x="330" y="162" width="140" height="24" fill="#ffffff" stroke="#042e38" stroke-width="2" />
+  <line x1="350" y1="162" x2="350" y2="186" stroke="#3d879b" stroke-width="2" />
+  <line x1="380" y1="162" x2="380" y2="186" stroke="#3d879b" stroke-width="2" />
+  <line x1="410" y1="162" x2="410" y2="186" stroke="#3d879b" stroke-width="2" />
+  <line x1="440" y1="162" x2="440" y2="186" stroke="#3d879b" stroke-width="2" />
+
+  <!-- Shaded Porch & Timber Columns -->
+  <rect x="200" y="254" width="110" height="124" fill="#042e38" fill-opacity="0.08" stroke="#042e38" stroke-width="1.8" />
+  <rect x="228" y="272" width="54" height="106" fill="#3d879b" fill-opacity="0.45" stroke="#042e38" stroke-width="2" />
+  <rect x="192" y="218" width="10" height="160" fill="#6e695e" />
+  <rect x="308" y="218" width="10" height="160" fill="#6e695e" />
+
+  <!-- Louvered Bioclimatic Windows -->
+  <g stroke="#042e38" stroke-width="2">
+    <rect x="360" y="260" width="95" height="68" fill="#3d879b" fill-opacity="0.22" />
+    <line x1="360" y1="277" x2="455" y2="277" stroke-width="1.2" />
+    <line x1="360" y1="294" x2="455" y2="294" stroke-width="1.2" />
+    <line x1="360" y1="311" x2="455" y2="311" stroke-width="1.2" />
+
+    <rect x="495" y="260" width="95" height="68" fill="#3d879b" fill-opacity="0.22" />
+    <line x1="495" y1="277" x2="590" y2="277" stroke-width="1.2" />
+    <line x1="495" y1="294" x2="590" y2="294" stroke-width="1.2" />
+    <line x1="495" y1="311" x2="590" y2="311" stroke-width="1.2" />
+  </g>
+
+  <!-- CAD Dimension Lines -->
+  <g stroke="#3d879b" stroke-width="1.5" fill="#042e38" font-family="sans-serif" font-size="13" font-weight="700">
+    <line x1="170" y1="422" x2="630" y2="422" />
+    <line x1="170" y1="414" x2="170" y2="430" />
+    <line x1="630" y1="414" x2="630" y2="430" />
+    <text x="400" y="442" text-anchor="middle">10.00 m × 8.00 m · 68 m² · BTC &amp; BOIS LOCAL</text>
+  </g>
+</svg>

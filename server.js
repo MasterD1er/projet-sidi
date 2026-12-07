@@ -1,0 +1,673 @@
+/**
+ * SIDI-CAM — Serveur HTTP + API REST + SQLite + Auth/RBAC + Stockage fichiers locaux
+ * Master Design SARL — Yaoundé, Cameroun
+ */
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const store = require('./backend/db');
+const auth = require('./backend/auth');
+const payments = require('./backend/payments');
+
+const ROOT_DIR = __dirname;
+const HOST = process.env.HOST || '127.0.0.1';
+const PORT = Number(process.env.PORT) || 3000;
+const MAX_JSON_BYTES = 2 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+const SESSION_COOKIE = 'sidicam_session';
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+  '.pdf': 'application/pdf',
+  '.dwg': 'application/octet-stream',
+  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.xls': 'application/vnd.ms-excel',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+};
+
+function sendJson(res, statusCode, data, extraHeaders) {
+  const payload = JSON.stringify(data);
+  const headers = Object.assign(
+    {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+    },
+    extraHeaders || {}
+  );
+  res.writeHead(statusCode, headers);
+  res.end(payload);
+}
+
+function getAuthenticatedStaff(req) {
+  const cookies = auth.parseCookies(req.headers.cookie);
+  const bearer = (req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
+  const token = cookies[SESSION_COOKIE] || bearer;
+  if (!token) return null;
+  const account = store.getSessionAccount(token);
+  return account ? { token, account } : null;
+}
+
+function requireStaff(req, res, allowedRoles) {
+  const session = getAuthenticatedStaff(req);
+  if (!session) {
+    sendJson(res, 401, { error: 'Authentification requise. Veuillez vous connecter.' });
+    return null;
+  }
+  if (Array.isArray(allowedRoles) && !allowedRoles.includes(session.account.role)) {
+    sendJson(res, 403, { error: 'Accès refusé : privilèges insuffisants pour cette action.' });
+    return null;
+  }
+  return session;
+}
+
+function readRawBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > MAX_JSON_BYTES) {
+        reject(new Error('Payload trop volumineux'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+}
+
+async function readJsonBody(req) {
+  const raw = await readRawBody(req);
+  try {
+    return raw ? JSON.parse(raw) : {};
+  } catch (_) {
+    throw new Error('JSON invalide');
+  }
+}
+
+function readBinaryBody(req, maxBytes) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > maxBytes) {
+        reject(new Error('Fichier trop volumineux (max 25 Mo)'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+
+function sanitizeFilename(originalName) {
+  const base = path.basename(String(originalName || 'fichier.bin'));
+  const ext = path.extname(base).toLowerCase().replace(/[^a-z0-9.]/g, '') || '.bin';
+  const stem =
+    path
+      .basename(base, path.extname(base))
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9_-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 48) || 'file';
+  const suffix = crypto.randomBytes(3).toString('hex');
+  return `${Date.now()}-${suffix}-${stem}${ext}`;
+}
+
+function resolveStaticFilePath(pathname) {
+  let cleanPath = decodeURIComponent(pathname || '/');
+  if (cleanPath === '/' || cleanPath === '') {
+    cleanPath = '/index.html';
+  } else if (cleanPath === '/admin' || cleanPath === '/admin/') {
+    cleanPath = '/admin.html';
+  } else if (cleanPath === '/payment' || cleanPath === '/payment/') {
+    cleanPath = '/payment.html';
+  }
+
+  // Never expose database, backend source, or private deliverables directly as static files
+  if (
+    cleanPath.startsWith('/data/') ||
+    cleanPath.startsWith('/backend/') ||
+    cleanPath.startsWith('/uploads/deliverables/') ||
+    cleanPath === '/server.js' ||
+    cleanPath === '/package.json'
+  ) {
+    return null;
+  }
+
+  const resolved = cleanPath.startsWith('/uploads/public/')
+    ? path.resolve(store.UPLOADS_PUBLIC_DIR, '.' + cleanPath.slice('/uploads/public'.length))
+    : path.resolve(ROOT_DIR, '.' + cleanPath);
+  const allowedBase = cleanPath.startsWith('/uploads/public/') ? store.UPLOADS_PUBLIC_DIR : ROOT_DIR;
+  if (!resolved.startsWith(allowedBase)) {
+    return null;
+  }
+  return resolved;
+}
+
+async function handleApi(req, res, urlObj) {
+  const { pathname, searchParams } = urlObj;
+  const method = req.method;
+
+  try {
+    /* ==================== AUTH ROUTES ==================== */
+    if (method === 'GET' && pathname === '/api/auth/me') {
+      const session = getAuthenticatedStaff(req);
+      if (!session) {
+        return sendJson(res, 200, { authenticated: false, user: null });
+      }
+      return sendJson(res, 200, { authenticated: true, user: session.account });
+    }
+
+    if (method === 'POST' && pathname === '/api/auth/login') {
+      const body = await readJsonBody(req);
+      if (!body.email || !body.password) {
+        return sendJson(res, 400, { error: 'Email et mot de passe requis.' });
+      }
+      const result = store.authenticateStaff(body.email, body.password);
+      if (!result) {
+        return sendJson(res, 401, { error: 'Identifiants invalides ou compte suspendu.' });
+      }
+      const cookie = `${SESSION_COOKIE}=${encodeURIComponent(result.token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${7 * 24 * 3600}`;
+      return sendJson(
+        res,
+        200,
+        { authenticated: true, user: result.account },
+        { 'Set-Cookie': cookie }
+      );
+    }
+
+    if (method === 'POST' && pathname === '/api/auth/logout') {
+      const session = getAuthenticatedStaff(req);
+      if (session) store.deleteSession(session.token);
+      const clearCookie = `${SESSION_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`;
+      return sendJson(res, 200, { ok: true }, { 'Set-Cookie': clearCookie });
+    }
+
+    /* ==================== PUBLIC ROUTES ==================== */
+    if (method === 'GET' && pathname === '/api/health') {
+      return sendJson(res, 200, {
+        ok: true,
+        db: 'sqlite',
+        auth: 'rbac-sessions',
+        paymentProvider: payments.PROVIDER,
+        counts: {
+          projects: store.getAllProjects().length,
+          publishedProjects: store.getPublishedFrontProjects().length,
+          orders: store.getAllOrders().length,
+          payments: store.getAllPayments().length,
+          leads: store.getAllLeads().length,
+        },
+      });
+    }
+
+    if (method === 'GET' && pathname === '/api/public/bootstrap') {
+      const pricing = store.getPricing();
+      const plans = store.getPublishedFrontProjects();
+      return sendJson(res, 200, {
+        plans,
+        pricing,
+        simulatorConfig: store.computeSimulatorConfig(pricing),
+      });
+    }
+
+    if (method === 'GET' && pathname.startsWith('/api/public/projects/')) {
+      const id = decodeURIComponent(pathname.slice('/api/public/projects/'.length));
+      const detail = store.getPublicProjectDetail(id);
+      if (!detail) {
+        return sendJson(res, 404, { error: 'Modèle introuvable.' });
+      }
+      const pricing = store.getPricing();
+      return sendJson(res, 200, {
+        project: detail.project,
+        front: detail.front,
+        engineer: detail.engineer,
+        similar: detail.similar,
+        pricing,
+        simulatorConfig: store.computeSimulatorConfig(pricing),
+      });
+    }
+
+    if (method === 'POST' && pathname === '/api/public/track-order') {
+      const body = await readJsonBody(req);
+      if (!body.orderId || !body.contact) {
+        return sendJson(res, 400, {
+          error: 'Veuillez saisir la référence de commande et votre téléphone ou email.',
+        });
+      }
+      const tracked = store.trackClientOrder(body.orderId, body.contact);
+      if (!tracked) {
+        return sendJson(res, 404, {
+          error: 'Aucune commande ne correspond à cette référence et ce contact.',
+        });
+      }
+      return sendJson(res, 200, { order: tracked });
+    }
+
+    /* ==================== FCFA PAYMENTS & SIGNED WEBHOOKS ==================== */
+    if (method === 'POST' && pathname === '/api/payments/initiate') {
+      const body = await readJsonBody(req);
+      const items = Array.isArray(body.items) ? body.items : [];
+      if (items.length === 0) {
+        return sendJson(res, 400, { error: 'Le panier est vide.' });
+      }
+      const customerName = String(body.customer?.name || '').trim();
+      const customerPhone = String(body.customer?.phone || '').trim();
+      const customerEmail = String(body.customer?.email || '').trim();
+      const customerCity = String(body.customer?.city || 'Yaoundé').trim();
+      if (!customerName || !customerPhone) {
+        return sendJson(res, 400, { error: 'Nom complet et numéro de téléphone requis.' });
+      }
+
+      const channelCode = payments.CHANNEL_LABELS[body.channel] ? body.channel : 'mtn_momo';
+      const channelLabel = payments.getChannelLabel(channelCode);
+
+      // 1. Create orders strictly in 'En attente de paiement' until webhook confirmation
+      const createdOrders = items.map((item) =>
+        store.createOrder({
+          client: customerName,
+          email: customerEmail,
+          phone: customerPhone,
+          city: customerCity,
+          planId: item.planId,
+          planName: item.planName,
+          flexOptions: item.flexOptions || [],
+          note: item.notes || '',
+          amount: Number(item.totalPrice) || 0,
+          payment: channelLabel,
+          status: 'En attente de paiement',
+        })
+      );
+
+      const totalAmount = createdOrders.reduce((acc, o) => acc + (Number(o.amount) || 0), 0);
+      const paymentRec = store.createPaymentRecord({
+        orderIds: createdOrders.map((o) => o.id),
+        provider: payments.PROVIDER,
+        channel: channelCode,
+        amount: totalAmount,
+        customerName,
+        customerPhone,
+        customerEmail,
+        customerCity,
+      });
+
+      const baseUrl = `${req.headers['x-forwarded-proto'] || 'http'}://${req.headers.host || 'localhost:' + PORT}`;
+      const gw = await payments.initializeGatewayPayment(paymentRec, baseUrl);
+      const savedPayment = store.updatePaymentProviderRef(paymentRec.id, gw.provider, gw.providerRef);
+
+      return sendJson(res, 201, {
+        paymentId: savedPayment.id,
+        orderRefs: savedPayment.orderIds,
+        ref: savedPayment.orderIds[0],
+        amount: savedPayment.amount,
+        currency: 'XAF',
+        channel: channelCode,
+        channelLabel,
+        provider: gw.provider,
+        checkoutUrl: gw.checkoutUrl,
+      });
+    }
+
+    if (method === 'POST' && pathname === '/api/payments/webhook') {
+      const rawBody = await readRawBody(req);
+      const sig = req.headers['x-sidicam-signature'] || req.headers['x-notch-signature'] || '';
+      if (!payments.verifyWebhookSignature(rawBody, sig)) {
+        return sendJson(res, 401, { error: 'Signature webhook invalide.' });
+      }
+      let payload;
+      try {
+        payload = JSON.parse(rawBody || '{}');
+      } catch (_) {
+        return sendJson(res, 400, { error: 'Payload webhook JSON invalide.' });
+      }
+      const paymentId = payload.paymentId || payload.reference || payload.data?.reference;
+      const outcome = payload.status || payload.outcome || payload.data?.status || 'failed';
+      const channelCode = payload.channel || payload.data?.channel;
+      if (!paymentId) {
+        return sendJson(res, 400, { error: 'Référence paiement manquante.' });
+      }
+      const updated = store.applyPaymentWebhook(paymentId, outcome, {
+        channel: channelCode,
+        channelLabel: channelCode ? payments.getChannelLabel(channelCode) : null,
+        providerRef: payload.providerRef || payload.data?.merchant_reference || '',
+      });
+      if (!updated) {
+        return sendJson(res, 404, { error: 'Transaction introuvable.' });
+      }
+      return sendJson(res, 200, { ok: true, payment: updated });
+    }
+
+    if (method === 'GET' && pathname.startsWith('/api/payments/') && !pathname.endsWith('/sandbox-complete')) {
+      const id = decodeURIComponent(pathname.slice('/api/payments/'.length));
+      const payment = store.getPaymentById(id);
+      if (!payment) {
+        return sendJson(res, 404, { error: 'Transaction de paiement introuvable.' });
+      }
+      return sendJson(res, 200, {
+        payment: Object.assign({}, payment, {
+          channelLabel: payments.getChannelLabel(payment.channel),
+          isSandbox: payment.provider === 'sandbox',
+        }),
+      });
+    }
+
+    if (method === 'POST' && pathname.startsWith('/api/payments/') && pathname.endsWith('/sandbox-complete')) {
+      const id = decodeURIComponent(
+        pathname.slice('/api/payments/'.length, pathname.length - '/sandbox-complete'.length)
+      );
+      const existing = store.getPaymentById(id);
+      if (!existing) {
+        return sendJson(res, 404, { error: 'Transaction introuvable.' });
+      }
+      if (existing.provider !== 'sandbox') {
+        return sendJson(res, 403, { error: 'Simulation désactivée en mode production.' });
+      }
+      const body = await readJsonBody(req);
+      const outcome = body.outcome || 'paid';
+      const channel = payments.CHANNEL_LABELS[body.channel] ? body.channel : existing.channel;
+
+      // Exercise the exact same HMAC-SHA256 webhook signing & verification pipeline
+      const webhookPayload = JSON.stringify({
+        paymentId: existing.id,
+        status: outcome,
+        channel,
+        providerRef: `SBX-CONF-${Date.now().toString().slice(-6)}`,
+      });
+      const signature = payments.signWebhookPayload(webhookPayload);
+      if (!payments.verifyWebhookSignature(webhookPayload, signature)) {
+        return sendJson(res, 500, { error: 'Échec vérification signature interne.' });
+      }
+
+      const updated = store.applyPaymentWebhook(existing.id, outcome, {
+        channel,
+        channelLabel: payments.getChannelLabel(channel),
+        providerRef: JSON.parse(webhookPayload).providerRef,
+      });
+      return sendJson(res, 200, {
+        ok: true,
+        webhookVerified: true,
+        payment: Object.assign({}, updated, {
+          channelLabel: payments.getChannelLabel(updated.channel),
+          isSandbox: true,
+        }),
+      });
+    }
+
+    /* ==================== PROTECTED ADMIN BOOTSTRAP ==================== */
+    if (method === 'GET' && pathname === '/api/admin/bootstrap') {
+      const session = requireStaff(req, res, ['admin', 'engineer']);
+      if (!session) return;
+      const isAdmin = session.account.role === 'admin';
+      return sendJson(res, 200, {
+        user: session.account,
+        projects: store.getAllProjects(),
+        orders: store.getAllOrders(),
+        payments: store.getAllPayments(),
+        pricing: store.getPricing(),
+        users: isAdmin ? store.getAllUsers() : [],
+        leads: isAdmin ? store.getAllLeads() : [],
+        staffAccounts: isAdmin ? store.listStaffAccounts() : [],
+        engineers: store.ENGINEERS_ONIGC,
+      });
+    }
+
+    /* ==================== PROJECTS CRUD ==================== */
+    if (method === 'GET' && pathname === '/api/projects') {
+      const scope = searchParams.get('scope');
+      if (scope === 'public') {
+        return sendJson(res, 200, { projects: store.getPublishedFrontProjects() });
+      }
+      if (!requireStaff(req, res, ['admin', 'engineer'])) return;
+      return sendJson(res, 200, { projects: store.getAllProjects() });
+    }
+
+    if (method === 'POST' && pathname === '/api/projects') {
+      if (!requireStaff(req, res, ['admin', 'engineer'])) return;
+      const body = await readJsonBody(req);
+      if (!body.id || !body.name) {
+        return sendJson(res, 400, { error: 'Référence (id) et nom du projet requis.' });
+      }
+      const saved = store.upsertProject(body);
+      return sendJson(res, 201, { project: saved });
+    }
+
+    if (pathname.startsWith('/api/projects/')) {
+      const id = decodeURIComponent(pathname.slice('/api/projects/'.length));
+      if (method === 'GET') {
+        if (!requireStaff(req, res, ['admin', 'engineer'])) return;
+        const proj = store.getProjectById(id);
+        return proj
+          ? sendJson(res, 200, { project: proj })
+          : sendJson(res, 404, { error: 'Projet introuvable.' });
+      }
+      if (method === 'PUT') {
+        if (!requireStaff(req, res, ['admin', 'engineer'])) return;
+        const body = await readJsonBody(req);
+        const saved = store.upsertProject(Object.assign({}, body, { id }));
+        return sendJson(res, 200, { project: saved });
+      }
+      if (method === 'DELETE') {
+        if (!requireStaff(req, res, ['admin'])) return;
+        const deleted = store.deleteProject(id);
+        return deleted
+          ? sendJson(res, 200, { deleted: true, id })
+          : sendJson(res, 404, { error: 'Projet introuvable.' });
+      }
+    }
+
+    /* ==================== ORDERS ==================== */
+    if (method === 'GET' && pathname === '/api/orders') {
+      if (!requireStaff(req, res, ['admin', 'engineer'])) return;
+      return sendJson(res, 200, { orders: store.getAllOrders() });
+    }
+
+    // Public checkout endpoint (Front-Office cart)
+    if (method === 'POST' && pathname === '/api/orders') {
+      const body = await readJsonBody(req);
+      if (Array.isArray(body.items) && body.items.length > 0) {
+        const createdOrders = body.items.map((item) =>
+          store.createOrder({
+            client: body.customer?.name || 'Client SIDI-CAM',
+            email: body.customer?.email || '',
+            phone: body.customer?.phone || '',
+            city: body.customer?.city || 'Yaoundé',
+            planId: item.planId,
+            planName: item.planName,
+            flexOptions: item.flexOptions || [],
+            note: item.notes || '',
+            amount: item.totalPrice,
+            payment: body.payment || 'MTN MoMo',
+          })
+        );
+        return sendJson(res, 201, { orders: createdOrders, ref: createdOrders[0].id });
+      }
+      const created = store.createOrder(body);
+      return sendJson(res, 201, { order: created, ref: created.id });
+    }
+
+    if (method === 'PATCH' && pathname.startsWith('/api/orders/')) {
+      if (!requireStaff(req, res, ['admin', 'engineer'])) return;
+      const id = decodeURIComponent(pathname.slice('/api/orders/'.length));
+      const body = await readJsonBody(req);
+      const updated = store.updateOrderStatus(id, body.status);
+      return updated
+        ? sendJson(res, 200, { order: updated })
+        : sendJson(res, 400, { error: 'Commande introuvable ou statut invalide.' });
+    }
+
+    /* ==================== PRICING (ADMIN ONLY FOR MUTATIONS) ==================== */
+    if (method === 'GET' && pathname === '/api/pricing') {
+      const pricing = store.getPricing();
+      return sendJson(res, 200, { pricing, simulatorConfig: store.computeSimulatorConfig(pricing) });
+    }
+
+    if (method === 'PUT' && pathname === '/api/pricing') {
+      if (!requireStaff(req, res, ['admin'])) return;
+      const body = await readJsonBody(req);
+      const pricing = store.savePricing(body);
+      return sendJson(res, 200, { pricing, simulatorConfig: store.computeSimulatorConfig(pricing) });
+    }
+
+    if (method === 'POST' && pathname === '/api/pricing/reset') {
+      if (!requireStaff(req, res, ['admin'])) return;
+      const pricing = store.resetPricing();
+      return sendJson(res, 200, { pricing, simulatorConfig: store.computeSimulatorConfig(pricing) });
+    }
+
+    /* ==================== USERS & B2B LEADS (ADMIN ONLY FOR READ/MUTATION) ==================== */
+    if (method === 'GET' && pathname === '/api/users') {
+      if (!requireStaff(req, res, ['admin'])) return;
+      return sendJson(res, 200, { users: store.getAllUsers() });
+    }
+
+    if (method === 'PATCH' && pathname.startsWith('/api/users/')) {
+      if (!requireStaff(req, res, ['admin'])) return;
+      const id = decodeURIComponent(pathname.slice('/api/users/'.length));
+      const updated = store.toggleUserStatus(id);
+      return updated
+        ? sendJson(res, 200, { user: updated })
+        : sendJson(res, 404, { error: 'Utilisateur introuvable.' });
+    }
+
+    if (method === 'GET' && pathname === '/api/leads') {
+      if (!requireStaff(req, res, ['admin'])) return;
+      return sendJson(res, 200, { leads: store.getAllLeads() });
+    }
+
+    // Public B2B demo form submission
+    if (method === 'POST' && pathname === '/api/leads') {
+      const body = await readJsonBody(req);
+      if (!body.name || (!body.phone && !body.email)) {
+        return sendJson(res, 400, { error: 'Nom et contact (téléphone ou email) requis.' });
+      }
+      const lead = store.createLead(body);
+      return sendJson(res, 201, { lead });
+    }
+
+    if (method === 'PATCH' && pathname.startsWith('/api/leads/')) {
+      if (!requireStaff(req, res, ['admin'])) return;
+      const id = decodeURIComponent(pathname.slice('/api/leads/'.length));
+      const body = await readJsonBody(req);
+      const updated = store.updateLeadStatus(id, body.status);
+      return updated
+        ? sendJson(res, 200, { lead: updated })
+        : sendJson(res, 400, { error: 'Demande B2B introuvable ou statut invalide.' });
+    }
+
+    /* ==================== PROTECTED FILE UPLOADS & DELIVERABLES ==================== */
+    if (method === 'POST' && pathname === '/api/uploads') {
+      if (!requireStaff(req, res, ['admin', 'engineer'])) return;
+      const scope = searchParams.get('scope') === 'deliverable' ? 'deliverable' : 'public';
+      const rawName = decodeURIComponent(req.headers['x-filename'] || searchParams.get('filename') || 'fichier.bin');
+      const buffer = await readBinaryBody(req, MAX_UPLOAD_BYTES);
+      if (!buffer || buffer.length === 0) {
+        return sendJson(res, 400, { error: 'Fichier vide.' });
+      }
+
+      const safeName = sanitizeFilename(rawName);
+      const targetDir = scope === 'deliverable' ? store.UPLOADS_DELIVERABLES_DIR : store.UPLOADS_PUBLIC_DIR;
+      const fullPath = path.join(targetDir, safeName);
+      fs.writeFileSync(fullPath, buffer);
+
+      const url =
+        scope === 'deliverable'
+          ? `/api/deliverables/${encodeURIComponent(safeName)}`
+          : `uploads/public/${safeName}`;
+
+      return sendJson(res, 201, {
+        filename: safeName,
+        originalName: path.basename(rawName),
+        scope,
+        size: buffer.length,
+        url,
+      });
+    }
+
+    // Download deliverable: requires EITHER authenticated staff OR valid signed HMAC client link
+    if (method === 'GET' && pathname.startsWith('/api/deliverables/')) {
+      const filename = path.basename(decodeURIComponent(pathname.slice('/api/deliverables/'.length)));
+      const staffSession = getAuthenticatedStaff(req);
+      const signedOk = auth.verifyDeliverableSignature(
+        filename,
+        searchParams.get('order'),
+        searchParams.get('exp'),
+        searchParams.get('sig')
+      );
+      if (!staffSession && !signedOk) {
+        return sendJson(res, 401, { error: 'Lien de téléchargement expiré ou accès non autorisé.' });
+      }
+
+      const fullPath = path.join(store.UPLOADS_DELIVERABLES_DIR, filename);
+      if (!fullPath.startsWith(store.UPLOADS_DELIVERABLES_DIR) || !fs.existsSync(fullPath)) {
+        return sendJson(res, 404, { error: 'Livrable introuvable.' });
+      }
+      const ext = path.extname(fullPath).toLowerCase();
+      res.writeHead(200, {
+        'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+        'Content-Disposition': `attachment; filename="${filename}"`,
+      });
+      return fs.createReadStream(fullPath).pipe(res);
+    }
+
+    return sendJson(res, 404, { error: 'Endpoint API introuvable.' });
+  } catch (err) {
+    console.error('[API Error]', method, pathname, err.message);
+    return sendJson(res, 500, { error: err.message || 'Erreur serveur interne.' });
+  }
+}
+
+const server = http.createServer((req, res) => {
+  const urlObj = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+
+  if (urlObj.pathname.startsWith('/api/')) {
+    handleApi(req, res, urlObj);
+    return;
+  }
+
+  const filePath = resolveStaticFilePath(urlObj.pathname);
+  if (!filePath) {
+    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('403 Forbidden');
+    return;
+  }
+
+  fs.stat(filePath, (err, stats) => {
+    if (err || !stats.isFile()) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('404 Not Found');
+      return;
+    }
+
+    const ext = path.extname(filePath).toLowerCase();
+    const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+    res.writeHead(200, {
+      'Content-Type': contentType,
+      'Cache-Control': 'no-cache',
+    });
+    fs.createReadStream(filePath).pipe(res);
+  });
+});
+
+server.listen(PORT, HOST, () => {
+  console.log(`SIDI-CAM serveur API + SQLite + Auth/RBAC démarré sur http://localhost:${PORT}`);
+  console.log(`  - Base SQLite      : ${store.DB_PATH}`);
+  console.log(`  - Catalogue public : http://localhost:${PORT}/`);
+  console.log(`  - Back-Office Admin: http://localhost:${PORT}/admin.html`);
+});

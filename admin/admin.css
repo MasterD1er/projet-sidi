@@ -1,0 +1,44 @@
+/* ==========================================================================
+   SIDI-CAM Back-Office — Custom Styles & Chart Fallback
+   Master Design SARL — Yaoundé, Cameroun
+   ========================================================================== */
+
+:root {
+  --md-anthracite-blue: #042e38;
+  --md-dark-cyan: #3d879b;
+  --md-warm-anthracite: #6e695e;
+  --md-gray: #939598;
+  --md-surface-dark: #333334;
+  --md-white: #ffffff;
+  --font-display: 'Oswald Stencil', 'Oswald', 'Saira Stencil One', Impact, sans-serif;
+  --font-body: 'Artifakt Element', 'DM Sans', 'Segoe UI', system-ui, sans-serif;
+}
+
+body {
+  font-family: var(--font-body);
+  color: var(--md-surface-dark);
+  background-color: #f4f6f8;
+}
+
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: 0.03em;
+}
+
+.admin-watermark {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cg fill='none' stroke='%23042e38' stroke-width='0.9' stroke-opacity='0.045'%3E%3Cpath d='M0 80h160M80 0v160'/%3E%3Ccircle cx='80' cy='80' r='36'/%3E%3Crect x='24' y='24' width='36' height='36'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 160px 160px;
+}
+
+/* Smooth custom scrollbar */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(4, 46, 56, 0.25);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}

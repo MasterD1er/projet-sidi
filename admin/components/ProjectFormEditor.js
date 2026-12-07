@@ -1,0 +1,1037 @@
+/**
+ * SIDI-CAM Back-Office — Formulaire d'ajout/édition multi-onglets (6 onglets)
+ */
+(function (global) {
+  'use strict';
+
+  const { useState, useRef } = global.React;
+  const { html, formatFCFA, ENGINEERS_ONIGC } = global.SIDICAM_ADMIN;
+
+  const TABS = [
+    { id: 1, label: '1. Général' },
+    { id: 2, label: '2. Dimensions & Pièces' },
+    { id: 3, label: '3. Bioclimatisme & Matériaux' },
+    { id: 4, label: '4. Médias & Aperçus' },
+    { id: 5, label: '5. Livrables & ONIGC / ONAC' },
+    { id: 6, label: '6. Tarifs, DQE & FlexPlan' },
+  ];
+
+  const BIOCLIMATIC_CHOICES = [
+    { id: 'ventilation', label: 'Ventilation naturelle traversante' },
+    { id: 'debords', label: 'Débords solaires & brise-soleil' },
+    { id: 'eau', label: 'Récupération & stockage eau de pluie' },
+    { id: 'inertie', label: 'Inertie thermique / patio végétalisé' },
+  ];
+
+  const NORMS_CHOICES = ['Eurocodes 2 & 8', 'Eurocode 5', 'Normes CEMAC', 'ANOR', 'CCTG', 'DTU 20.1'];
+
+  function cleanFileLabel(pathStr) {
+    const base = String(pathStr || '').split('/').pop() || '';
+    return decodeURIComponent(base).replace(/^\d+-[a-f0-9]+-/i, '') || base;
+  }
+
+  function isPreviewableImg(pathStr) {
+    return /\.(png|jpe?g|webp|svg|gif)(\?.*)?$/i.test(String(pathStr || ''));
+  }
+
+  function parsePosition(posStr) {
+    const parts = String(posStr || '50% 50%').trim().split(/\s+/);
+    const x = Math.min(100, Math.max(0, parseFloat(parts[0]) || 50));
+    const y = Math.min(100, Math.max(0, parseFloat(parts[1]) || 50));
+    return { x, y };
+  }
+
+  function ImageFocalPreview({ src, alt, position, onChangePosition }) {
+    const boxRef = useRef(null);
+    const dragRef = useRef(null);
+    const [dragging, setDragging] = useState(false);
+    const pos = parsePosition(position);
+
+    function handlePointerDown(e) {
+      if (!src) return;
+      e.preventDefault();
+      const box = boxRef.current;
+      if (!box) return;
+      box.setPointerCapture(e.pointerId);
+      dragRef.current = {
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+        startX: pos.x,
+        startY: pos.y,
+        width: Math.max(1, box.clientWidth),
+        height: Math.max(1, box.clientHeight),
+      };
+      setDragging(true);
+    }
+
+    function handlePointerMove(e) {
+      const d = dragRef.current;
+      if (!d) return;
+      const dxPct = ((e.clientX - d.startClientX) / d.width) * 100;
+      const dyPct = ((e.clientY - d.startClientY) / d.height) * 100;
+      const nextX = Math.round(Math.min(100, Math.max(0, d.startX - dxPct)));
+      const nextY = Math.round(Math.min(100, Math.max(0, d.startY - dyPct)));
+      onChangePosition(`${nextX}% ${nextY}%`);
+    }
+
+    function handlePointerUp(e) {
+      if (dragRef.current && boxRef.current) {
+        try {
+          boxRef.current.releasePointerCapture(e.pointerId);
+        } catch (_) {}
+      }
+      dragRef.current = null;
+      setDragging(false);
+    }
+
+    return html`
+      <div className="space-y-2">
+        <div
+          ref=${boxRef}
+          onPointerDown=${handlePointerDown}
+          onPointerMove=${handlePointerMove}
+          onPointerUp=${handlePointerUp}
+          onPointerCancel=${handlePointerUp}
+          style=${{ touchAction: 'none' }}
+          className=${`relative rounded-md overflow-hidden border-2 aspect-video bg-[#042e38] select-none transition ${
+            dragging ? 'border-[#3d879b] cursor-grabbing shadow-md' : 'border-[#042e38]/20 cursor-grab'
+          }`}
+          title="Cliquez et maintenez le bouton de la souris puis glissez pour recadrer l'image"
+        >
+          ${src
+            ? html`<img
+                src=${src}
+                alt=${alt}
+                draggable=${false}
+                style=${{ objectPosition: `${pos.x}% ${pos.y}%` }}
+                className="w-full h-full object-cover pointer-events-none"
+              />`
+            : html`<div className="w-full h-full flex items-center justify-center text-xs text-white/60">
+                Aucune image principale sélectionnée
+              </div>`}
+          <div className="absolute bottom-2 left-2 right-2 flex items-center justify-between gap-2 pointer-events-none">
+            <span className="px-2 py-0.5 rounded bg-[#042e38]/85 text-white text-[10px] font-semibold">
+              ✋ Clic maintenu + glisser pour cadrer (${Math.round(pos.x)}% · ${Math.round(pos.y)}%)
+            </span>
+          </div>
+        </div>
+        <div className="flex items-center justify-between gap-2 text-[11px] text-[#6e695e]">
+          <span>Cadrage appliqué sur le catalogue et la fiche détail</span>
+          <button
+            type="button"
+            onClick=${() => onChangePosition('50% 50%')}
+            className="px-2.5 py-1 rounded border border-[#042e38]/20 bg-white text-[#042e38] font-semibold hover:border-[#3d879b]"
+          >
+            Recentrer (50% / 50%)
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
+  function DropZone({ title, hint, files, onSimulateUpload, onRemoveFile, accept }) {
+    const [dragOver, setDragOver] = useState(false);
+
+    function handleFiles(fileList) {
+      if (!fileList || fileList.length === 0) return;
+      const names = Array.from(fileList).map((f) => f.name);
+      onSimulateUpload(names, fileList);
+    }
+
+    const safeFiles = (files || []).filter(Boolean);
+
+    return html`
+      <div
+        onDragOver=${(e) => {
+          e.preventDefault();
+          setDragOver(true);
+        }}
+        onDragLeave=${() => setDragOver(false)}
+        onDrop=${(e) => {
+          e.preventDefault();
+          setDragOver(false);
+          handleFiles(e.dataTransfer.files);
+        }}
+        className=${`border-2 border-dashed rounded-lg p-4 transition text-center ${
+          dragOver
+            ? 'border-[#3d879b] bg-[#3d879b]/10'
+            : 'border-[#042e38]/25 bg-[#f4f6f8]'
+        }`}
+      >
+        <div className="font-semibold text-sm text-[#042e38]">${title}</div>
+        <div className="text-xs text-[#6e695e] mt-1">${hint}</div>
+        <div className="mt-3 flex flex-wrap justify-center gap-2">
+          <label className="cursor-pointer px-3 py-1.5 rounded bg-white border border-[#042e38]/25 text-xs font-semibold text-[#042e38] hover:border-[#3d879b]">
+            Parcourir un fichier
+            <input
+              type="file"
+              accept=${accept || '*'}
+              multiple
+              className="hidden"
+              onChange=${(e) => {
+                handleFiles(e.target.files);
+                e.target.value = '';
+              }}
+            />
+          </label>
+          <button
+            type="button"
+            onClick=${() => onSimulateUpload([`Upload_Simule_${Date.now().toString().slice(-4)}.pdf`])}
+            className="px-3 py-1.5 rounded bg-[#042e38]/10 text-xs font-semibold text-[#042e38] hover:bg-[#3d879b]/20"
+          >
+            Simuler dépôt
+          </button>
+        </div>
+        ${safeFiles.length > 0 &&
+        html`
+          <div className="mt-3 flex flex-wrap justify-center gap-1.5">
+            ${safeFiles.map(
+              (f, idx) => html`
+                <span
+                  key=${`${f}-${idx}`}
+                  className="inline-flex items-center gap-1.5 pl-2 pr-1 py-0.5 rounded bg-white border border-[#3d879b]/40 text-[11px] text-[#042e38] max-w-full"
+                >
+                  <span className="truncate max-w-[180px]" title=${f}>✓ ${cleanFileLabel(f)}</span>
+                  ${onRemoveFile &&
+                  html`<button
+                    type="button"
+                    onClick=${() => onRemoveFile(idx)}
+                    title="Supprimer ce fichier"
+                    className="w-4 h-4 rounded-full inline-flex items-center justify-center text-[#6e695e] hover:bg-red-100 hover:text-red-700 font-bold leading-none"
+                    aria-label="Supprimer ce fichier"
+                  >
+                    ×
+                  </button>`}
+                </span>
+              `
+            )}
+          </div>
+        `}
+      </div>
+    `;
+  }
+
+  function ProjectFormEditor({ initialProject, onSave, onCancel, onPreview }) {
+    const [activeTab, setActiveTab] = useState(1);
+    const [form, setForm] = useState(() => JSON.parse(JSON.stringify(initialProject)));
+    const [badgeInput, setBadgeInput] = useState('');
+    const [showQrPreview, setShowQrPreview] = useState(false);
+    const [uploadStatus, setUploadStatus] = useState('');
+
+    const QrCodeSvg = global.SIDICAM_ADMIN.QrCodeSvg;
+
+    async function handleRealUpload(fileList, scope, onUploaded) {
+      if (!fileList || fileList.length === 0) return;
+      const uploader = global.SIDICAM_ADMIN.uploadFile;
+      if (!uploader) return;
+      setUploadStatus('Téléversement en cours...');
+      try {
+        const results = [];
+        for (const file of Array.from(fileList)) {
+          const uploaded = await uploader(file, scope);
+          results.push(uploaded);
+        }
+        onUploaded(results);
+        setUploadStatus(`✓ ${results.length} fichier(s) enregistré(s) sur le serveur.`);
+      } catch (err) {
+        setUploadStatus('Erreur upload : ' + err.message);
+      }
+    }
+
+    function updateField(field, value) {
+      setForm((prev) => ({ ...prev, [field]: value }));
+    }
+
+    function toggleArrayItem(field, item) {
+      setForm((prev) => {
+        const list = prev[field] || [];
+        return {
+          ...prev,
+          [field]: list.includes(item) ? list.filter((x) => x !== item) : [...list, item],
+        };
+      });
+    }
+
+    function updateDeliverable(key, val) {
+      setForm((prev) => ({
+        ...prev,
+        deliverables: { ...prev.deliverables, [key]: val },
+      }));
+    }
+
+    function updateDqeQty(key, val) {
+      setForm((prev) => ({
+        ...prev,
+        dqeQuantities: { ...prev.dqeQuantities, [key]: Number(val) || 0 },
+      }));
+    }
+
+    function updateFlexOption(key, prop, val) {
+      setForm((prev) => ({
+        ...prev,
+        flexOptions: {
+          ...prev.flexOptions,
+          [key]: { ...prev.flexOptions[key], [prop]: val },
+        },
+      }));
+    }
+
+    function addBadge() {
+      const v = badgeInput.trim();
+      if (!v) return;
+      if (!form.badges.includes(v)) {
+        updateField('badges', [...form.badges, v]);
+      }
+      setBadgeInput('');
+    }
+
+    const selectedEng = ENGINEERS_ONIGC.find((e) => e.id === form.engineerId) || ENGINEERS_ONIGC[0];
+
+    return html`
+      <div className="bg-white rounded-lg border border-[#042e38]/15 shadow-sm overflow-hidden">
+        <!-- Editor Top Bar -->
+        <div className="px-6 py-4 bg-[#042e38] text-white flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="font-display text-xs tracking-widest text-[#3d879b] uppercase">
+              FICHE PROJET SIDI-CAM · ÉDITEUR 6 ONGLETS
+            </div>
+            <h2 className="font-display text-xl uppercase mt-0.5">
+              ${form.name || 'Nouveau projet architectural'} (${form.id})
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick=${onCancel}
+            className="px-3 py-1.5 rounded border border-white/30 text-xs font-semibold hover:bg-white/10"
+          >
+            ← Retour à la liste
+          </button>
+        </div>
+
+        <!-- 6 Interactive Tabs -->
+        <div className="flex overflow-x-auto border-b border-[#042e38]/15 bg-[#f4f6f8] px-4 pt-3 gap-1.5">
+          ${TABS.map(
+            (tab) => html`
+              <button
+                key=${tab.id}
+                type="button"
+                onClick=${() => setActiveTab(tab.id)}
+                className=${`px-4 py-2.5 rounded-t-md text-xs font-bold whitespace-nowrap transition border-t-2 ${
+                  activeTab === tab.id
+                    ? 'bg-white text-[#042e38] border-t-[#3d879b] border-x border-[#042e38]/15 -mb-px'
+                    : 'text-[#6e695e] border-transparent hover:text-[#042e38]'
+                }`}
+              >
+                ${tab.label}
+              </button>
+            `
+          )}
+        </div>
+
+        <!-- Tab Body -->
+        <div className="p-6">
+          ${activeTab === 1 &&
+          html`
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              <div>
+                <label className="block text-xs font-bold text-[#042e38] mb-1">Référence technique</label>
+                <input
+                  type="text"
+                  value=${form.id}
+                  onInput=${(e) => updateField('id', e.target.value)}
+                  className="w-full px-3 py-2 rounded border border-[#042e38]/25 text-sm font-display"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#042e38] mb-1">Nom du plan</label>
+                <input
+                  type="text"
+                  value=${form.name}
+                  onInput=${(e) => updateField('name', e.target.value)}
+                  className="w-full px-3 py-2 rounded border border-[#042e38]/25 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#042e38] mb-1">Typologie</label>
+                <select
+                  value=${form.typology}
+                  onChange=${(e) => updateField('typology', e.target.value)}
+                  className="w-full px-3 py-2 rounded border border-[#042e38]/25 text-sm bg-white"
+                >
+                  <option value="Plain-pied">Plain-pied</option>
+                  <option value="Duplex">Duplex</option>
+                  <option value="R+1 à R+3">R+1 à R+3</option>
+                  <option value="Économique">Économique</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#042e38] mb-1">Style architectural</label>
+                <input
+                  type="text"
+                  value=${form.style}
+                  onInput=${(e) => updateField('style', e.target.value)}
+                  placeholder="Ex : Bioclimatique contemporain"
+                  className="w-full px-3 py-2 rounded border border-[#042e38]/25 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#042e38] mb-1">Statut de publication</label>
+                <select
+                  value=${form.status}
+                  onChange=${(e) => updateField('status', e.target.value)}
+                  className="w-full px-3 py-2 rounded border border-[#042e38]/25 text-sm bg-white"
+                >
+                  <option value="brouillon">Brouillon</option>
+                  <option value="publie">Publié sur le catalogue</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#042e38] mb-1">Badges techniques affichés</label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value=${badgeInput}
+                    onInput=${(e) => setBadgeInput(e.target.value)}
+                    placeholder="Ajouter un badge (ex. BTC locale)"
+                    className="flex-1 px-3 py-2 rounded border border-[#042e38]/25 text-sm"
+                  />
+                  <button
+                    type="button"
+                    onClick=${addBadge}
+                    className="px-3 py-2 rounded bg-[#042e38] text-white text-xs font-semibold"
+                  >
+                    + Ajouter
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-1.5 mt-2">
+                  ${form.badges.map(
+                    (b) => html`
+                      <span
+                        key=${b}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#3d879b]/15 text-[#042e38] text-xs font-semibold"
+                      >
+                        ${b}
+                        <button
+                          type="button"
+                          onClick=${() => updateField('badges', form.badges.filter((x) => x !== b))}
+                          className="text-[#6e695e] hover:text-[#042e38]"
+                        >
+                          ×
+                        </button>
+                      </span>
+                    `
+                  )}
+                </div>
+              </div>
+            </div>
+          `}
+
+          ${activeTab === 2 &&
+          html`
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-xs font-bold text-[#042e38] mb-1">Surface habitable (m²)</label>
+                <input
+                  type="number"
+                  value=${form.surfaceHabitable}
+                  onInput=${(e) => updateField('surfaceHabitable', Number(e.target.value) || 0)}
+                  className="w-full px-3 py-2 rounded border border-[#042e38]/25 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#042e38] mb-1">Surface annexe / vérandas (m²)</label>
+                <input
+                  type="number"
+                  value=${form.surfaceAnnexe}
+                  onInput=${(e) => updateField('surfaceAnnexe', Number(e.target.value) || 0)}
+                  className="w-full px-3 py-2 rounded border border-[#042e38]/25 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#042e38] mb-1">Type de toiture</label>
+                <input
+                  type="text"
+                  value=${form.roofType}
+                  onInput=${(e) => updateField('roofType', e.target.value)}
+                  className="w-full px-3 py-2 rounded border border-[#042e38]/25 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#042e38] mb-1">Longueur bâti (m)</label>
+                <input
+                  type="number"
+                  value=${form.length}
+                  onInput=${(e) => updateField('length', Number(e.target.value) || 0)}
+                  className="w-full px-3 py-2 rounded border border-[#042e38]/25 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#042e38] mb-1">Largeur bâti (m)</label>
+                <input
+                  type="number"
+                  value=${form.width}
+                  onInput=${(e) => updateField('width', Number(e.target.value) || 0)}
+                  className="w-full px-3 py-2 rounded border border-[#042e38]/25 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#042e38] mb-1">Terrain min requis (L × l m)</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="number"
+                    value=${form.plotMinLength}
+                    onInput=${(e) => updateField('plotMinLength', Number(e.target.value) || 0)}
+                    placeholder="L min"
+                    className="w-full px-3 py-2 rounded border border-[#042e38]/25 text-sm"
+                  />
+                  <input
+                    type="number"
+                    value=${form.plotMinWidth}
+                    onInput=${(e) => updateField('plotMinWidth', Number(e.target.value) || 0)}
+                    placeholder="l min"
+                    className="w-full px-3 py-2 rounded border border-[#042e38]/25 text-sm"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#042e38] mb-1">Chambres</label>
+                <input
+                  type="number"
+                  value=${form.bedrooms}
+                  onInput=${(e) => updateField('bedrooms', Number(e.target.value) || 0)}
+                  className="w-full px-3 py-2 rounded border border-[#042e38]/25 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#042e38] mb-1">Suites parentales</label>
+                <input
+                  type="number"
+                  value=${form.suites}
+                  onInput=${(e) => updateField('suites', Number(e.target.value) || 0)}
+                  className="w-full px-3 py-2 rounded border border-[#042e38]/25 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#042e38] mb-1">Salles d'eau / WC</label>
+                <input
+                  type="number"
+                  value=${form.bathrooms}
+                  onInput=${(e) => updateField('bathrooms', Number(e.target.value) || 0)}
+                  className="w-full px-3 py-2 rounded border border-[#042e38]/25 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#042e38] mb-1">Places de parking</label>
+                <input
+                  type="number"
+                  value=${form.parking}
+                  onInput=${(e) => updateField('parking', Number(e.target.value) || 0)}
+                  className="w-full px-3 py-2 rounded border border-[#042e38]/25 text-sm"
+                />
+              </div>
+            </div>
+          `}
+
+          ${activeTab === 3 &&
+          html`
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-xs font-bold text-[#042e38] mb-1">Système constructif principal</label>
+                  <select
+                    value=${form.constructiveSystem}
+                    onChange=${(e) => updateField('constructiveSystem', e.target.value)}
+                    className="w-full px-3 py-2 rounded border border-[#042e38]/25 text-sm bg-white"
+                  >
+                    <option value="BTC">BTC (Blocs de Terre Comprimée)</option>
+                    <option value="Parpaing / Béton armé">Parpaing / Béton armé</option>
+                    <option value="Pierre de taille">Pierre de taille &amp; maçonnerie locale</option>
+                    <option value="Bois / Bambou">Bois local &amp; Bambou</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-[#042e38] mb-1">Type de fondation recommandé</label>
+                  <select
+                    value=${form.foundationType}
+                    onChange=${(e) => updateField('foundationType', e.target.value)}
+                    className="w-full px-3 py-2 rounded border border-[#042e38]/25 text-sm bg-white"
+                  >
+                    <option value="Semelles filantes & soubassement pierre">Semelles filantes &amp; soubassement pierre</option>
+                    <option value="Semelles isolées béton armé">Semelles isolées béton armé</option>
+                    <option value="Semelles filantes économiques">Semelles filantes économiques</option>
+                    <option value="Radier général (zone hydromorphe)">Radier général (zone hydromorphe)</option>
+                    <option value="Plots béton & soubassement pierre">Plots béton &amp; soubassement pierre</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <div className="text-xs font-bold text-[#042e38] mb-2">Dispositifs bioclimatiques intégrés</div>
+                <div className="space-y-2.5 bg-[#f4f6f8] p-4 rounded-md border border-[#042e38]/12">
+                  ${BIOCLIMATIC_CHOICES.map(
+                    (opt) => html`
+                      <label key=${opt.id} className="flex items-center gap-2.5 text-sm cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked=${(form.bioclimaticOptions || []).includes(opt.id)}
+                          onChange=${() => toggleArrayItem('bioclimaticOptions', opt.id)}
+                          className="w-4 h-4 accent-[#3d879b]"
+                        />
+                        <span>${opt.label}</span>
+                      </label>
+                    `
+                  )}
+                </div>
+              </div>
+            </div>
+          `}
+
+          ${activeTab === 4 &&
+          html`
+            <div className="space-y-4">
+              ${uploadStatus &&
+              html`<div className="px-3.5 py-2 rounded bg-[#3d879b]/10 border border-[#3d879b]/35 text-xs font-semibold text-[#042e38]">
+                ${uploadStatus}
+              </div>`}
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                <div className="space-y-3">
+                  <${DropZone}
+                    title="Image principale (Façade 3D)"
+                    hint="Glissez un visuel JPG/PNG/SVG ici (stocké dans uploads/public)"
+                    accept="image/*"
+                    files=${form.mainImage ? [form.mainImage] : []}
+                    onRemoveFile=${() => {
+                      updateField('mainImage', '');
+                      updateField('mainImagePosition', '50% 50%');
+                    }}
+                    onSimulateUpload=${(names, fileList) => {
+                      if (fileList && fileList[0]) {
+                        handleRealUpload([fileList[0]], 'public', (res) => {
+                          if (res[0]) updateField('mainImage', res[0].url);
+                        });
+                      } else {
+                        updateField('mainImage', 'assets/plans/plan-mfoundi-btc.jpg');
+                      }
+                    }}
+                  />
+                  <${ImageFocalPreview}
+                    src=${form.mainImage}
+                    alt=${form.name}
+                    position=${form.mainImagePosition || '50% 50%'}
+                    onChangePosition=${(pos) => updateField('mainImagePosition', pos)}
+                  />
+                </div>
+
+                <div className="space-y-3">
+                  <${DropZone}
+                    title="Galerie vues 3D supplémentaires"
+                    hint="Rendus intérieurs, patio, perspective nocturne"
+                    accept="image/*"
+                    files=${form.gallery3d}
+                    onRemoveFile=${(idx) => {
+                      updateField(
+                        'gallery3d',
+                        (form.gallery3d || []).filter((_, i) => i !== idx)
+                      );
+                    }}
+                    onSimulateUpload=${(names, fileList) => {
+                      if (fileList && fileList.length > 0) {
+                        handleRealUpload(fileList, 'public', (res) => {
+                          updateField('gallery3d', [...(form.gallery3d || []), ...res.map((r) => r.url)]);
+                        });
+                      } else {
+                        updateField('gallery3d', [...(form.gallery3d || []), ...names]);
+                      }
+                    }}
+                  />
+                  ${(form.gallery3d || []).length > 0 &&
+                  html`
+                    <div className="grid grid-cols-2 gap-2">
+                      ${(form.gallery3d || []).map(
+                        (imgUrl, idx) => html`
+                          <div key=${`${imgUrl}-${idx}`} className="relative rounded border border-[#042e38]/15 overflow-hidden aspect-video bg-[#042e38]">
+                            ${isPreviewableImg(imgUrl)
+                              ? html`<img src=${imgUrl} alt=${cleanFileLabel(imgUrl)} className="w-full h-full object-cover" />`
+                              : html`<div className="w-full h-full flex items-center justify-center text-[10px] text-white/80 px-2 text-center">${cleanFileLabel(imgUrl)}</div>`}
+                            <button
+                              type="button"
+                              onClick=${() =>
+                                updateField(
+                                  'gallery3d',
+                                  (form.gallery3d || []).filter((_, i) => i !== idx)
+                                )
+                              }
+                              title="Supprimer cette vue"
+                              className="absolute top-1 right-1 w-5 h-5 rounded-full bg-red-600 text-white text-xs font-bold leading-none flex items-center justify-center shadow hover:bg-red-700"
+                            >
+                              ×
+                            </button>
+                          </div>
+                        `
+                      )}
+                    </div>
+                  `}
+                </div>
+
+                <div className="space-y-3">
+                  <${DropZone}
+                    title="Plans cotés filigranés (Aperçu client)"
+                    hint="PDF / PNG avec filigrane Master Design"
+                    accept=".pdf,image/*"
+                    files=${form.blueprintFiles}
+                    onRemoveFile=${(idx) => {
+                      updateField(
+                        'blueprintFiles',
+                        (form.blueprintFiles || []).filter((_, i) => i !== idx)
+                      );
+                    }}
+                    onSimulateUpload=${(names, fileList) => {
+                      if (fileList && fileList.length > 0) {
+                        handleRealUpload(fileList, 'public', (res) => {
+                          updateField('blueprintFiles', [...(form.blueprintFiles || []), ...res.map((r) => r.url)]);
+                        });
+                      } else {
+                        updateField('blueprintFiles', [...(form.blueprintFiles || []), ...names]);
+                      }
+                    }}
+                  />
+                  ${(form.blueprintFiles || []).length > 0 &&
+                  html`
+                    <div className="grid grid-cols-2 gap-2">
+                      ${(form.blueprintFiles || []).map(
+                        (bpUrl, idx) => html`
+                          <div key=${`${bpUrl}-${idx}`} className="relative rounded border border-[#042e38]/15 overflow-hidden aspect-video bg-white">
+                            ${isPreviewableImg(bpUrl)
+                              ? html`<img src=${bpUrl} alt=${cleanFileLabel(bpUrl)} className="w-full h-full object-contain p-1" />`
+                              : html`<div className="w-full h-full flex items-center justify-center text-[10px] text-[#042e38] font-semibold px-2 text-center bg-[#f4f6f8]">📐 ${cleanFileLabel(bpUrl)}</div>`}
+                            <button
+                              type="button"
+                              onClick=${() =>
+                                updateField(
+                                  'blueprintFiles',
+                                  (form.blueprintFiles || []).filter((_, i) => i !== idx)
+                                )
+                              }
+                              title="Supprimer ce plan"
+                              className="absolute top-1 right-1 w-5 h-5 rounded-full bg-red-600 text-white text-xs font-bold leading-none flex items-center justify-center shadow hover:bg-red-700"
+                            >
+                              ×
+                            </button>
+                          </div>
+                        `
+                      )}
+                    </div>
+                  `}
+                </div>
+              </div>
+            </div>
+          `}
+
+          ${activeTab === 5 &&
+          html`
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="space-y-4">
+                <div className="text-xs font-bold uppercase text-[#3d879b] font-display">
+                  Fichiers livrables du dossier client (stockage privé serveur)
+                </div>
+
+                ${uploadStatus &&
+                html`<div className="px-3 py-2 rounded bg-[#3d879b]/10 border border-[#3d879b]/35 text-xs font-semibold text-[#042e38]">
+                  ${uploadStatus}
+                </div>`}
+
+                ${[
+                  { key: 'pdf', label: 'Plans d’architecture cotés (PDF)' },
+                  { key: 'dwg', label: 'Source CAO modifiable (DWG)' },
+                  { key: 'rsa', label: 'Note de calcul structure (RSA / PDF)' },
+                  { key: 'dqe', label: 'Devis Quantitatif & Estimatif (DQE Excel/PDF)' },
+                ].map(
+                  (item) => {
+                    const currentVal = (form.deliverables && form.deliverables[item.key]) || '';
+                    const isUploaded = currentVal.startsWith('/api/deliverables/');
+                    return html`
+                      <div key=${item.key} className="flex items-center justify-between gap-3 p-3 rounded bg-[#f4f6f8] border border-[#042e38]/12">
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-[#042e38]">${item.label}</div>
+                          <div className="text-xs text-[#6e695e] truncate">
+                            ${isUploaded
+                              ? html`<a href=${currentVal} target="_blank" className="text-[#3d879b] underline">
+                                  ✓ ${cleanFileLabel(currentVal)}
+                                </a>`
+                              : currentVal || 'Aucun fichier chargé'}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          ${currentVal &&
+                          html`<button
+                            type="button"
+                            onClick=${() => updateDeliverable(item.key, '')}
+                            title="Supprimer ce livrable"
+                            className="px-2 py-1.5 rounded bg-white border border-red-200 text-xs font-bold text-red-600 hover:bg-red-50"
+                          >
+                            ×
+                          </button>`}
+                          <label className="cursor-pointer px-3 py-1.5 rounded bg-white border border-[#042e38]/20 text-xs font-semibold text-[#042e38] hover:border-[#3d879b]">
+                            Uploader
+                            <input
+                              type="file"
+                              className="hidden"
+                              onChange=${(e) => {
+                                if (e.target.files && e.target.files[0]) {
+                                  handleRealUpload([e.target.files[0]], 'deliverable', (res) => {
+                                    if (res[0]) updateDeliverable(item.key, res[0].url);
+                                  });
+                                }
+                                e.target.value = '';
+                              }}
+                            />
+                          </label>
+                        </div>
+                      </div>
+                    `;
+                  }
+                )}
+              </div>
+
+              <div className="space-y-4">
+                <div className="text-xs font-bold uppercase text-[#3d879b] font-display">
+                  Certification ONIGC / ONAC &amp; Normes
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-[#042e38] mb-1">
+                    Ingénieur ONIGC/Architecte ONAC validateur
+                  </label>
+                  <select
+                    value=${form.engineerId}
+                    onChange=${(e) => updateField('engineerId', e.target.value)}
+                    className="w-full px-3 py-2 rounded border border-[#042e38]/25 text-sm bg-white"
+                  >
+                    ${ENGINEERS_ONIGC.map(
+                      (eng) => html`
+                        <option key=${eng.id} value=${eng.id}>${eng.name} — ${eng.reg}</option>
+                      `
+                    )}
+                  </select>
+                </div>
+
+                <div className="space-y-2.5">
+                  <label className="flex items-center gap-2.5 text-sm font-semibold text-[#042e38] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked=${Boolean(form.onigcValidated)}
+                      onChange=${(e) => updateField('onigcValidated', e.target.checked)}
+                      className="w-4 h-4 accent-[#3d879b]"
+                    />
+                    <span>Dossier visé et validé ONIGC / Normes CEMAC</span>
+                  </label>
+
+                  <label className="flex items-center gap-2.5 text-sm font-semibold text-[#042e38] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked=${Boolean(form.onacValidated)}
+                      onChange=${(e) => updateField('onacValidated', e.target.checked)}
+                      className="w-4 h-4 accent-[#3d879b]"
+                    />
+                    <span>Dossier visé et validé ONAC</span>
+                  </label>
+                </div>
+
+                <div>
+                  <div className="text-xs font-bold text-[#042e38] mb-2">Normes applicables</div>
+                  <div className="flex flex-wrap gap-2">
+                    ${NORMS_CHOICES.map(
+                      (n) => html`
+                        <label key=${n} className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-[#f4f6f8] border border-[#042e38]/15 text-xs cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked=${(form.norms || []).includes(n)}
+                            onChange=${() => toggleArrayItem('norms', n)}
+                            className="accent-[#3d879b]"
+                          />
+                          <span>${n}</span>
+                        </label>
+                      `
+                    )}
+                  </div>
+                </div>
+
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    onClick=${() => setShowQrPreview((v) => !v)}
+                    className="px-4 py-2 rounded bg-[#042e38] text-white text-xs font-semibold hover:bg-[#3d879b]"
+                  >
+                    ${showQrPreview ? 'Masquer l’aperçu QR Code' : 'Générer un aperçu du certificat QR Code'}
+                  </button>
+
+                  ${showQrPreview &&
+                  html`
+                    <div className="mt-3 p-4 rounded-md bg-[#f4f6f8] border border-[#3d879b] flex items-center gap-4">
+                      <${QrCodeSvg} code=${form.qrCodeId || form.id} size=${84} />
+                      <div className="text-xs">
+                        <div className="font-display text-sm text-[#042e38]">CERTIFICAT SIDI-CAM · ${form.qrCodeId}</div>
+                        <div className="text-[#333334] font-semibold mt-0.5">${form.name} (${form.id})</div>
+                        <div className="text-[#6e695e] mt-0.5">${selectedEng.name} · ${selectedEng.reg}</div>
+                        <div className="text-[#3d879b] font-semibold mt-1">Vérifiable en Mairie &amp; Master Design SARL</div>
+                      </div>
+                    </div>
+                  `}
+                </div>
+              </div>
+            </div>
+          `}
+
+          ${activeTab === 6 &&
+          html`
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="space-y-4">
+                <div className="text-xs font-bold uppercase text-[#3d879b] font-display">
+                  Tarification du dossier (FCFA) &amp; Quantités DQE
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold text-[#042e38] mb-1">Prix Pack Complet (FCFA)</label>
+                    <input
+                      type="number"
+                      step="5000"
+                      value=${form.priceFullPack}
+                      onInput=${(e) => updateField('priceFullPack', Number(e.target.value) || 0)}
+                      className="w-full px-3 py-2 rounded border border-[#042e38]/25 text-sm font-display"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-[#042e38] mb-1">Prix Note de calcul seule (FCFA)</label>
+                    <input
+                      type="number"
+                      step="5000"
+                      value=${form.priceCalcOnly}
+                      onInput=${(e) => updateField('priceCalcOnly', Number(e.target.value) || 0)}
+                      className="w-full px-3 py-2 rounded border border-[#042e38]/25 text-sm font-display"
+                    />
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-md bg-[#f4f6f8] border border-[#042e38]/12">
+                  <div className="text-xs font-bold text-[#042e38] mb-3">
+                    Quantités matériaux clés (alimentent le simulateur client)
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] text-[#6e695e] mb-1">Ciment (sacs 50 kg)</label>
+                      <input
+                        type="number"
+                        value=${form.dqeQuantities.cementBags}
+                        onInput=${(e) => updateDqeQty('cementBags', e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded border border-[#042e38]/20 bg-white text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[#6e695e] mb-1">Acier HA (kg)</label>
+                      <input
+                        type="number"
+                        value=${form.dqeQuantities.steelKg}
+                        onInput=${(e) => updateDqeQty('steelKg', e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded border border-[#042e38]/20 bg-white text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[#6e695e] mb-1">Blocs BTC / Parpaings (unités)</label>
+                      <input
+                        type="number"
+                        value=${form.dqeQuantities.blocksCount}
+                        onInput=${(e) => updateDqeQty('blocksCount', e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded border border-[#042e38]/20 bg-white text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[#6e695e] mb-1">Bois de charpente (m³)</label>
+                      <input
+                        type="number"
+                        step="0.5"
+                        value=${form.dqeQuantities.timberM3}
+                        onInput=${(e) => updateDqeQty('timberM3', e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded border border-[#042e38]/20 bg-white text-sm"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <div className="text-xs font-bold uppercase text-[#3d879b] font-display mb-3">
+                  Activation &amp; tarifs FlexPlan (5 000 à 25 000 FCFA)
+                </div>
+                <div className="space-y-3">
+                  ${Object.keys(form.flexOptions).map((key) => {
+                    const opt = form.flexOptions[key];
+                    return html`
+                      <div key=${key} className="flex items-center justify-between gap-3 p-3 rounded border border-[#042e38]/15 bg-[#f4f6f8]">
+                        <label className="flex items-center gap-2.5 text-sm font-semibold text-[#042e38] cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked=${opt.active}
+                            onChange=${(e) => updateFlexOption(key, 'active', e.target.checked)}
+                            className="w-4 h-4 accent-[#3d879b]"
+                          />
+                          <span>${opt.label}</span>
+                        </label>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="number"
+                            min="5000"
+                            max="25000"
+                            step="5000"
+                            value=${opt.price}
+                            onInput=${(e) => updateFlexOption(key, 'price', Number(e.target.value) || 0)}
+                            className="w-28 px-2.5 py-1.5 rounded border border-[#042e38]/25 bg-white text-sm font-display text-right"
+                          />
+                          <span className="text-xs text-[#6e695e]">FCFA</span>
+                        </div>
+                      </div>
+                    `;
+                  })}
+                </div>
+              </div>
+            </div>
+          `}
+        </div>
+
+        <!-- Bottom Action Bar -->
+        <div className="px-6 py-4 bg-[#f4f6f8] border-t border-[#042e38]/15 flex flex-wrap items-center justify-between gap-3">
+          <div className="text-xs text-[#6e695e]">
+            Pack complet : <strong className="text-[#042e38]">${formatFCFA(form.priceFullPack)}</strong> · Note seule : <strong className="text-[#042e38]">${formatFCFA(form.priceCalcOnly)}</strong>
+          </div>
+
+          <div className="flex flex-wrap gap-2.5">
+            <button
+              type="button"
+              onClick=${() => onSave({ ...form, status: 'brouillon' })}
+              className="px-4 py-2 rounded border border-[#042e38]/25 bg-white text-[#042e38] text-xs sm:text-sm font-semibold hover:border-[#042e38]"
+            >
+              Enregistrer le brouillon
+            </button>
+            <button
+              type="button"
+              onClick=${() => onPreview(form)}
+              className="px-4 py-2 rounded border border-[#3d879b] bg-white text-[#3d879b] text-xs sm:text-sm font-semibold hover:bg-[#3d879b]/10"
+            >
+              Prévisualiser la fiche publique
+            </button>
+            <button
+              type="button"
+              onClick=${() => onSave({ ...form, status: 'publie' })}
+              className="px-4 py-2 rounded bg-[#3d879b] text-white text-xs sm:text-sm font-semibold hover:bg-[#327283]"
+            >
+              Publier sur le catalogue
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  global.SIDICAM_ADMIN.ProjectFormEditor = ProjectFormEditor;
+})(window);
