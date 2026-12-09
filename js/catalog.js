@@ -5,6 +5,13 @@
 (function (global) {
   'use strict';
 
+  function getFilterBounds() {
+    return (
+      (global.SIDICAM && global.SIDICAM.data && global.SIDICAM.data.CATALOG_FILTER_BOUNDS) ||
+      global.SIDICAM_PRICING.CATALOG_FILTER_BOUNDS
+    );
+  }
+
   const state = {
     search: '',
     typologies: [],
@@ -126,8 +133,8 @@
   }
 
   function renderGrid() {
-    const { t, getLang, formatFCFA } = global.SIDICAM.i18n;
-    const { TYPOLOGIES } = global.SIDICAM.data;
+    const { t, getLang, renderDualPriceHtml } = global.SIDICAM.i18n;
+    const { TYPOLOGIES, getValidationBadgeLabel } = global.SIDICAM.data;
     const lang = getLang();
     const grid = document.getElementById('plansGrid');
     const countEl = document.getElementById('resultsCount');
@@ -162,7 +169,7 @@
             <div class="plan-media">
               <img src="${plan.image}" alt="${plan.title[lang]}" loading="lazy" style="object-position:${plan.imagePosition || '50% 50%'};" />
               <div class="plan-badges-top">
-                <span class="tech-badge tech-badge--onigc">${t('catalog.card.badge.onigc')}</span>
+                <span class="tech-badge tech-badge--onigc">${getValidationBadgeLabel(plan, lang)}</span>
                 <span class="tech-badge tech-badge--material">${plan.dominantMaterial[lang]}</span>
               </div>
               <span class="plan-ref">${plan.id}</span>
@@ -191,7 +198,7 @@
 
               <div class="plan-price-row">
                 <span style="font-size:0.78rem;color:var(--md-warm-anthracite);">DWG + PDF + DQE</span>
-                <strong class="plan-price">${formatFCFA(plan.price)}</strong>
+                <strong class="plan-price">${renderDualPriceHtml(plan.price, { variant: 'stacked' })}</strong>
               </div>
 
               <div class="plan-actions">
@@ -257,7 +264,7 @@
 
   function openPlanModal(planId) {
     const { PLANS, TYPOLOGIES } = global.SIDICAM.data;
-    const { t, getLang, formatFCFA } = global.SIDICAM.i18n;
+    const { t, getLang, renderDualPriceHtml } = global.SIDICAM.i18n;
     const lang = getLang();
     const plan = PLANS.find((p) => p.id === planId);
     if (!plan) return;
@@ -284,7 +291,7 @@
         </div>
         <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 14px;background:var(--md-bg-subtle);border-radius:var(--radius-sm);margin-bottom:14px;">
           <span style="font-weight:600;font-size:0.88rem;">${typLabel}</span>
-          <strong style="font-family:var(--font-display);font-size:1.35rem;color:var(--md-anthracite-blue);">${formatFCFA(plan.price)}</strong>
+          <strong style="font-family:var(--font-display);font-size:1.35rem;color:var(--md-anthracite-blue);">${renderDualPriceHtml(plan.price, { variant: 'stacked' })}</strong>
         </div>
         <div style="display:grid;gap:8px;">
           <button type="button" class="btn btn-primary btn-block" id="modalAddCartBtn">${t('modal.btn.add')}</button>
@@ -345,27 +352,28 @@
   }
 
   function resetFilters() {
+    const bounds = getFilterBounds();
     state.search = '';
     state.typologies = [];
-    state.maxSurface = 550;
+    state.maxSurface = bounds.maxSurface;
     state.minLength = null;
     state.maxLength = null;
     state.minWidth = null;
     state.maxWidth = null;
     state.bedrooms = 'all';
     state.materials = [];
-    state.maxBudget = 350000;
+    state.maxBudget = bounds.maxBudget;
     state.sort = 'popular';
 
     document.getElementById('searchInput').value = '';
-    document.getElementById('maxSurfaceRange').value = '550';
-    document.getElementById('surfaceReadout').textContent = '≤ 550 m²';
+    document.getElementById('maxSurfaceRange').value = String(bounds.maxSurface);
+    document.getElementById('surfaceReadout').textContent = `≤ ${bounds.maxSurface} m²`;
     document.getElementById('minLengthInput').value = '';
     document.getElementById('maxLengthInput').value = '';
     document.getElementById('minWidthInput').value = '';
     document.getElementById('maxWidthInput').value = '';
-    document.getElementById('maxBudgetRange').value = '350000';
-    document.getElementById('budgetReadout').textContent = global.SIDICAM.i18n.formatFCFA(350000);
+    document.getElementById('maxBudgetRange').value = String(bounds.maxBudget);
+    document.getElementById('budgetReadout').innerHTML = global.SIDICAM.i18n.renderDualPriceHtml(bounds.maxBudget, { variant: 'compact' });
     document.getElementById('sortSelect').value = 'popular';
 
     document.querySelectorAll('#bedroomFilters .bed-pill').forEach((btn) => {
@@ -377,8 +385,9 @@
   }
 
   function filterBySurfaceCeiling(surface) {
+    const bounds = getFilterBounds();
     resetFilters();
-    const ceiling = Math.min(550, Math.max(80, Math.ceil((surface + 40) / 10) * 10));
+    const ceiling = Math.min(bounds.maxSurface, Math.max(80, Math.ceil((surface + 40) / 10) * 10));
     state.maxSurface = ceiling;
     document.getElementById('maxSurfaceRange').value = String(ceiling);
     document.getElementById('surfaceReadout').textContent = `≤ ${ceiling} m²`;
@@ -387,7 +396,31 @@
   }
 
   function init() {
-    const { formatFCFA } = global.SIDICAM.i18n;
+    const { renderDualPriceHtml } = global.SIDICAM.i18n;
+    const bounds = getFilterBounds();
+    state.maxSurface = bounds.maxSurface;
+    state.maxBudget = bounds.maxBudget;
+
+    const surfEl = document.getElementById('maxSurfaceRange');
+    if (surfEl) {
+      surfEl.min = String(bounds.minSurface);
+      surfEl.max = String(bounds.maxSurface);
+      surfEl.step = String(bounds.surfaceStep);
+      surfEl.value = String(bounds.maxSurface);
+    }
+    const surfReadout = document.getElementById('surfaceReadout');
+    if (surfReadout) surfReadout.textContent = `≤ ${bounds.maxSurface} m²`;
+
+    const budEl = document.getElementById('maxBudgetRange');
+    if (budEl) {
+      budEl.min = String(bounds.minBudget);
+      budEl.max = String(bounds.maxBudget);
+      budEl.step = String(bounds.budgetStep);
+      budEl.value = String(bounds.maxBudget);
+    }
+    const budReadout = document.getElementById('budgetReadout');
+    if (budReadout) budReadout.innerHTML = renderDualPriceHtml(bounds.maxBudget, { variant: 'compact' });
+
     renderFilterCheckboxes();
 
     document.getElementById('searchInput').addEventListener('input', (e) => {
@@ -431,7 +464,7 @@
 
     document.getElementById('maxBudgetRange').addEventListener('input', (e) => {
       state.maxBudget = Number(e.target.value);
-      document.getElementById('budgetReadout').textContent = formatFCFA(state.maxBudget);
+      document.getElementById('budgetReadout').innerHTML = renderDualPriceHtml(state.maxBudget, { variant: 'compact' });
       renderGrid();
     });
 
@@ -459,7 +492,7 @@
   function refreshLanguage() {
     renderFilterCheckboxes();
     renderGrid();
-    document.getElementById('budgetReadout').textContent = global.SIDICAM.i18n.formatFCFA(state.maxBudget);
+    document.getElementById('budgetReadout').innerHTML = global.SIDICAM.i18n.renderDualPriceHtml(state.maxBudget, { variant: 'compact' });
   }
 
   global.SIDICAM = global.SIDICAM || {};

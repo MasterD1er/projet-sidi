@@ -93,7 +93,8 @@
         return;
       }
       const o = data.order;
-      const formatFCFA = global.SIDICAM.i18n.formatFCFA;
+      const { renderDualPriceHtml } = global.SIDICAM.i18n;
+      const { MODULE_NAMES } = global.SIDICAM.data;
       const stepIndex = o.status === 'Livré' ? 3 : o.status === 'En modification' ? 2 : 1;
       const stepStyle = (n) =>
         `padding:8px 10px;border-radius:6px;font-size:0.74rem;font-weight:700;text-align:center;border:1px solid ${
@@ -132,7 +133,7 @@
               <div style="font-family:var(--font-display);font-size:1.1rem;color:#042e38;">${escTrack(o.id)} · ${escTrack(o.planName)}</div>
               <div style="font-size:0.8rem;color:#6e695e;">${escTrack(o.client)} (${escTrack(o.city)}) · ${escTrack(o.date)}</div>
             </div>
-            <strong style="font-family:var(--font-display);font-size:1.15rem;color:#042e38;">${formatFCFA(o.amount)}</strong>
+            <strong style="font-family:var(--font-display);font-size:1.15rem;color:#042e38;">${renderDualPriceHtml(o.amount, { variant: 'stacked' })}</strong>
           </div>
 
           <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px;">
@@ -144,7 +145,7 @@
           <div style="margin-top:12px;font-size:0.82rem;color:#333334;display:grid;gap:4px;">
             <div><strong>Ingénieur référent :</strong> ${escTrack(o.engineer)}</div>
             <div><strong>Paiement :</strong> ${escTrack(o.payment)} · <strong>Statut actuel :</strong> <span style="color:#3d879b;font-weight:700;">${escTrack(o.status)}</span></div>
-            ${o.qrCodeId ? `<div><strong>Certificat QR Mairie :</strong> ${escTrack(o.qrCodeId)}</div>` : ''}
+            ${o.qrCodeId ? `<div><strong>${escTrack(MODULE_NAMES.municipalityVerifier)} (QR) :</strong> ${escTrack(o.qrCodeId)}</div>` : ''}
             ${o.flexOptions && o.flexOptions.length > 0 ? `<div><strong>Options FlexPlan :</strong> ${escTrack(o.flexOptions.join(', '))}</div>` : ''}
           </div>
           ${deliverablesHtml}
@@ -276,7 +277,37 @@
     }
   }
 
+  function renderStaticPricingWidgets() {
+    const { PLANS, PRO_B2B_TIERS, CATALOG_FILTER_BOUNDS } = global.SIDICAM.data;
+    const { renderDualPriceHtml, getLang, t } = global.SIDICAM.i18n;
+    const lang = getLang();
+
+    const heroMinEl = document.getElementById('heroMinPrice');
+    if (heroMinEl) {
+      const minPlanPrice =
+        Array.isArray(PLANS) && PLANS.length > 0
+          ? Math.min(...PLANS.map((p) => Number(p.price) || CATALOG_FILTER_BOUNDS.startingPlanPrice))
+          : CATALOG_FILTER_BOUNDS.startingPlanPrice;
+      heroMinEl.innerHTML = renderDualPriceHtml(minPlanPrice, { variant: 'stacked-left' });
+    }
+
+    const monthlySuffix = lang === 'en' ? '/month' : '/mois';
+    PRO_B2B_TIERS.forEach((tier) => {
+      const el = document.querySelector(`[data-pro-tier="${tier.id}"]`);
+      if (!el) return;
+      if (tier.customQuote || tier.monthlyPrice == null) {
+        el.textContent = t(`${tier.i18nPrefix}.price`);
+      } else {
+        el.innerHTML = renderDualPriceHtml(tier.monthlyPrice, {
+          suffix: monthlySuffix,
+          variant: 'stacked-left',
+        });
+      }
+    });
+  }
+
   global.SIDICAM_ON_LANG_CHANGE = function () {
+    renderStaticPricingWidgets();
     global.SIDICAM.catalog.refreshLanguage();
     global.SIDICAM.flexplan.refreshLanguage();
     global.SIDICAM.simulator.calculate();
@@ -286,6 +317,7 @@
   document.addEventListener('DOMContentLoaded', async () => {
     await hydrateFromApi();
     bindGlobalUi();
+    renderStaticPricingWidgets();
     global.SIDICAM.cart.init();
     global.SIDICAM.catalog.init();
     global.SIDICAM.flexplan.init();

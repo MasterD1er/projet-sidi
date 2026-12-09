@@ -5,7 +5,7 @@
   'use strict';
 
   const { useState } = global.React;
-  const { html } = global.SIDICAM_ADMIN;
+  const { html, LEAD_STATUSES, enrichFcfaText } = global.SIDICAM_ADMIN;
 
   function UsersView({ users, leads, onToggleUserStatus, onUpdateLeadStatus }) {
     const [search, setSearch] = useState('');
@@ -20,10 +20,10 @@
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <div className="font-display text-xs tracking-widest uppercase text-[#3d879b]">
-              COMMUNAUTÉ &amp; COMPTES B2B
+              COMMUNAUTÉ & COMPTES B2B
             </div>
             <h1 className="font-display text-2xl sm:text-3xl text-[#042e38] uppercase mt-1">
-              Abonnés Pro &amp; Utilisateurs
+              Abonnés Pro & Utilisateurs
             </h1>
           </div>
 
@@ -40,26 +40,26 @@
           <table className="w-full text-left border-collapse text-sm">
             <thead>
               <tr className="bg-[#f4f6f8] text-[#6e695e] text-xs uppercase border-b border-[#042e38]/10">
-                <th className="py-3 px-4">ID</th>
-                <th className="py-3 px-4">Nom / Structure</th>
-                <th className="py-3 px-4">Rôle</th>
-                <th className="py-3 px-4">Formule</th>
-                <th className="py-3 px-4">Ville</th>
-                <th className="py-3 px-4">Dossiers</th>
-                <th className="py-3 px-4">Statut</th>
+                <th className="py-2.5 px-3">ID</th>
+                <th className="py-2.5 px-3">Nom / Structure</th>
+                <th className="py-2.5 px-3">Rôle</th>
+                <th className="py-2.5 px-3">Formule</th>
+                <th className="py-2.5 px-3">Ville</th>
+                <th className="py-2.5 px-3">Dossiers</th>
+                <th className="py-2.5 px-3">Statut</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#042e38]/10">
               ${visible.map(
                 (u) => html`
                   <tr key=${u.id} className="hover:bg-[#f4f6f8]/60">
-                    <td className="py-3 px-4 font-display text-[#042e38]">${u.id}</td>
-                    <td className="py-3 px-4 font-semibold text-[#333334]">${u.name}</td>
-                    <td className="py-3 px-4 text-xs text-[#6e695e]">${u.role}</td>
-                    <td className="py-3 px-4 font-medium text-[#3d879b]">${u.plan}</td>
-                    <td className="py-3 px-4 text-[#6e695e]">${u.city}</td>
-                    <td className="py-3 px-4 font-display text-[#042e38]">${u.ordersCount}</td>
-                    <td className="py-3 px-4">
+                    <td className="py-2.5 px-3 font-display text-[#042e38] whitespace-nowrap">${u.id}</td>
+                    <td className="py-2.5 px-3 font-semibold text-[#333334]">${u.name}</td>
+                    <td className="py-2.5 px-3 text-xs text-[#6e695e]">${u.role}</td>
+                    <td className="py-2.5 px-3 font-medium text-[#3d879b]">${enrichFcfaText(u.plan)}</td>
+                    <td className="py-2.5 px-3 text-[#6e695e]">${u.city}</td>
+                    <td className="py-2.5 px-3 font-display text-[#042e38]">${u.ordersCount}</td>
+                    <td className="py-2.5 px-3">
                       <button
                         type="button"
                         onClick=${() => onToggleUserStatus(u.id)}
@@ -125,9 +125,9 @@
                             onChange=${(e) => onUpdateLeadStatus && onUpdateLeadStatus(lead.id, e.target.value)}
                             className="px-2.5 py-1 rounded border border-[#042e38]/25 bg-white text-xs font-semibold text-[#042e38]"
                           >
-                            <option value="Nouveau">Nouveau</option>
-                            <option value="Contacté">Contacté</option>
-                            <option value="Converti">Converti</option>
+                            ${LEAD_STATUSES.map(
+                              (st) => html`<option key=${st} value=${st}>${st}</option>`
+                            )}
                           </select>
                         </div>
                       </div>

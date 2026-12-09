@@ -5,7 +5,7 @@
   'use strict';
 
   const { useState } = global.React;
-  const { html, ENGINEERS_ONIGC } = global.SIDICAM_ADMIN;
+  const { html, ENGINEERS_ONIGC, MODULE_NAMES, getValidationBadgeLabel } = global.SIDICAM_ADMIN;
 
   function QrCodeSvg({ code, size }) {
     const dim = size || 92;
@@ -44,10 +44,10 @@
       <div className="space-y-6">
         <div>
           <div className="font-display text-xs tracking-widest uppercase text-[#3d879b]">
-            AUTHENTICITÉ &amp; PERMIS DE BÂTIR
+            AUTHENTICITÉ & PERMIS DE BÂTIR
           </div>
           <h1 className="font-display text-2xl sm:text-3xl text-[#042e38] uppercase mt-1">
-            Registre QR Code / Vérificateur Mairie
+            ${MODULE_NAMES.municipalityVerifier} · Registre QR Code
           </h1>
         </div>
 
@@ -80,7 +80,9 @@
                   <${QrCodeSvg} code=${match.qrCodeId} size=${78} />
                   <div>
                     <div className="font-display text-sm text-[#042e38] uppercase">
-                      ${match.onigcValidated ? 'CERTIFICAT AUTHENTIQUE VALIDÉ ONIGC' : 'EN ATTENTE DE VALIDATION ONIGC'}
+                      ${match.onigcValidated || match.onacValidated
+                        ? `CERTIFICAT AUTHENTIQUE · ${getValidationBadgeLabel(match, 'fr')}`
+                        : `EN ATTENTE · ${MODULE_NAMES.onigcValidation} / ${MODULE_NAMES.onacValidation}`}
                     </div>
                     <div className="text-sm font-semibold text-[#333334] mt-0.5">
                       ${match.name} (${match.id}) — ${match.surfaceHabitable} m²

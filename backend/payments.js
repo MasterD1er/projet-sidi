@@ -7,19 +7,13 @@
  * Master Design SARL — Yaoundé, Cameroun
  */
 const crypto = require('crypto');
+const { CHANNEL_LABELS, CURRENCY } = require('../src/config/pricing');
 
 const PROVIDER = (process.env.PAYMENT_PROVIDER || 'sandbox').toLowerCase();
 const WEBHOOK_SECRET =
   process.env.PAYMENT_WEBHOOK_SECRET ||
   process.env.NOTCHPAY_HASH ||
   'sidicam-fcfa-webhook-dev-secret-2026';
-
-const CHANNEL_LABELS = {
-  mtn_momo: 'MTN Mobile Money (MoMo)',
-  orange_money: 'Orange Money',
-  card: 'Carte Visa / Mastercard',
-  bank: 'Virement bancaire',
-};
 
 function getChannelLabel(channel) {
   return CHANNEL_LABELS[channel] || CHANNEL_LABELS.mtn_momo;
@@ -56,7 +50,7 @@ async function initializeGatewayPayment(paymentRecord, baseUrl) {
       },
       body: JSON.stringify({
         amount: paymentRecord.amount,
-        currency: 'XAF',
+        currency: CURRENCY.primaryIso,
         reference: paymentRecord.id,
         description: `Commande SIDI-CAM (${paymentRecord.orderIds.join(', ')})`,
         customer: {
@@ -87,7 +81,7 @@ async function initializeGatewayPayment(paymentRecord, baseUrl) {
         site_id: process.env.CINETPAY_SITE_ID,
         transaction_id: paymentRecord.id,
         amount: paymentRecord.amount,
-        currency: 'XAF',
+        currency: CURRENCY.primaryIso,
         description: `Dossier SIDI-CAM ${paymentRecord.orderIds.join(', ')}`,
         notify_url: `${baseUrl}/api/payments/webhook`,
         return_url: `${baseUrl}/payment.html?tx=${encodeURIComponent(paymentRecord.id)}`,

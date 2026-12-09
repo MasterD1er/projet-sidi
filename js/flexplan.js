@@ -10,7 +10,7 @@
 
   function populatePlanSelect() {
     const { PLANS } = global.SIDICAM.data;
-    const { getLang, formatFCFA } = global.SIDICAM.i18n;
+    const { getLang, formatDualPriceText } = global.SIDICAM.i18n;
     const lang = getLang();
     const select = document.getElementById('flexPlanSelect');
     if (!select) return;
@@ -22,14 +22,14 @@
     select.innerHTML = PLANS.map(
       (p) =>
         `<option value="${p.id}" ${p.id === selectedPlanId ? 'selected' : ''}>
-          ${p.title[lang]} — ${p.surface} m² (${formatFCFA(p.price)})
+          ${p.title[lang]} — ${p.surface} m² (${formatDualPriceText(p.price)})
         </option>`
     ).join('');
   }
 
   function renderOptions() {
     const { FLEXPLAN_OPTIONS } = global.SIDICAM.data;
-    const { getLang, formatFCFA } = global.SIDICAM.i18n;
+    const { getLang, renderDualPriceHtml } = global.SIDICAM.i18n;
     const lang = getLang();
     const container = document.getElementById('flexOptionsContainer');
     if (!container) return;
@@ -45,7 +45,7 @@
               <div class="flex-option-desc">${opt[lang].desc}</div>
             </div>
           </div>
-          <span class="flex-option-price">+${formatFCFA(opt.price)}</span>
+          <span class="flex-option-price">${renderDualPriceHtml(opt.price, { prefix: '+', variant: 'stacked' })}</span>
         </label>
       `;
     }).join('');
@@ -63,7 +63,7 @@
 
   function updateSummary() {
     const { PLANS, FLEXPLAN_OPTIONS } = global.SIDICAM.data;
-    const { t, getLang, formatFCFA } = global.SIDICAM.i18n;
+    const { t, getLang, renderDualPriceHtml } = global.SIDICAM.i18n;
     const lang = getLang();
 
     const plan = PLANS.find((p) => p.id === selectedPlanId) || PLANS[0];
@@ -76,9 +76,9 @@
 
     const grandTotal = plan.price + optionsTotal;
 
-    document.getElementById('flexBasePrice').textContent = formatFCFA(plan.price);
+    document.getElementById('flexBasePrice').innerHTML = renderDualPriceHtml(plan.price, { variant: 'stacked' });
     document.getElementById('flexBaseName').textContent = `${plan.title[lang]} (${plan.id} · ${plan.surface} m²)`;
-    document.getElementById('flexTotalPrice').textContent = formatFCFA(grandTotal);
+    document.getElementById('flexTotalPrice').innerHTML = renderDualPriceHtml(grandTotal, { variant: 'stacked' });
 
     const listEl = document.getElementById('flexSelectedList');
     if (selectedOptions.length === 0) {
@@ -88,7 +88,7 @@
         .map((id) => {
           const opt = FLEXPLAN_OPTIONS.find((o) => o.id === id);
           if (!opt) return '';
-          return `<li><span>+ ${opt[lang].name}</span><strong>${formatFCFA(opt.price)}</strong></li>`;
+          return `<li><span>+ ${opt[lang].name}</span><strong>${renderDualPriceHtml(opt.price, { variant: 'compact' })}</strong></li>`;
         })
         .join('');
     }

@@ -292,7 +292,7 @@ h3,
 .md-logo-slot--dark {
   background-color: var(--md-anthracite-blue);
   border-color: var(--md-dark-cyan);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 4px 16px rgba(4, 46, 56, 0.28);
 }
 
 .md-logo-slot--footer {
@@ -951,6 +951,82 @@ h3,
   font-family: var(--font-display);
   font-size: 1.35rem;
   color: var(--md-anthracite-blue);
+}
+
+/* ==========================================================================
+   DUAL CURRENCY DISPLAY (RULES.md: Immutable Primary FCFA + Complementary USD)
+   ========================================================================== */
+.md-price-dual {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  line-height: 1.15;
+}
+
+.md-price-dual--stacked {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.md-price-dual--stacked-left {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.md-price-fcfa {
+  font-family: var(--font-display);
+  font-weight: 700;
+  color: var(--md-anthracite-blue);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.md-price-usd {
+  font-family: var(--font-body);
+  font-size: 0.72em;
+  font-weight: 600;
+  color: var(--md-warm-anthracite);
+  background-color: var(--md-bg-subtle);
+  border: 1px solid var(--md-border);
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+  letter-spacing: 0;
+}
+
+.md-price-dual--compact .md-price-usd {
+  font-size: 0.78em;
+  padding: 0 5px;
+}
+
+.md-price-dual--light .md-price-fcfa,
+.pro-card--featured .md-price-fcfa,
+.flex-summary-card .md-price-fcfa,
+.sim-total-banner .md-price-fcfa,
+.detail-total-box .md-price-fcfa,
+.detail-budget-panel .md-price-fcfa,
+.hero-section .md-price-fcfa {
+  color: var(--md-white);
+}
+
+.md-price-dual--light .md-price-usd,
+.pro-card--featured .md-price-usd,
+.flex-summary-card .md-price-usd,
+.sim-total-banner .md-price-usd,
+.detail-total-box .md-price-usd,
+.detail-budget-panel .md-price-usd,
+.hero-section .md-price-usd {
+  color: rgba(255, 255, 255, 0.88);
+  background-color: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+.flex-option-price .md-price-fcfa,
+.detail-flex-price .md-price-fcfa {
+  color: var(--md-dark-cyan);
 }
 
 .plan-actions {

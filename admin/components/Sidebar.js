@@ -5,15 +5,15 @@
 (function (global) {
   'use strict';
 
-  const { html } = global.SIDICAM_ADMIN;
+  const { html, MODULE_NAMES } = global.SIDICAM_ADMIN;
 
   const NAV_ITEMS = [
     { id: 'dashboard', label: 'Tableau de bord', sub: 'KPIs & Activité', roles: ['admin', 'engineer'] },
     { id: 'projects', label: 'Catalogue des Projets', sub: 'Liste & Édition 6 onglets', roles: ['admin', 'engineer'] },
-    { id: 'orders', label: 'Commandes & FlexPlan', sub: 'Suivi & Livraisons', roles: ['admin', 'engineer'] },
-    { id: 'pricing', label: 'Référentiel Prix & Simulateur', sub: 'Matériaux FCFA', roles: ['admin'] },
-    { id: 'qr', label: 'Registre QR Code', sub: 'Vérificateur Mairie', roles: ['admin', 'engineer'] },
-    { id: 'users', label: 'Abonnés Pro & Utilisateurs', sub: 'B2B & ONIGC', roles: ['admin'] },
+    { id: 'orders', label: `Commandes & ${MODULE_NAMES.flexPlan}`, sub: 'Suivi & Livraisons', roles: ['admin', 'engineer'] },
+    { id: 'pricing', label: 'Référentiel Prix & Simulateur', sub: 'Matériaux FCFA / USD', roles: ['admin'] },
+    { id: 'qr', label: MODULE_NAMES.municipalityVerifier, sub: 'Registre QR Code', roles: ['admin', 'engineer'] },
+    { id: 'users', label: 'Abonnés Pro & Utilisateurs', sub: `B2B · ${MODULE_NAMES.onigcValidation} / ${MODULE_NAMES.onacValidation}`, roles: ['admin'] },
   ];
 
   function Sidebar({ activeView, onSelectView, mobileOpen, onCloseMobile, counts, currentUser, onLogout }) {
@@ -134,7 +134,7 @@
               </button>
             </div>
             <div className="text-[11px] text-white/55 text-center">
-              ONIGC · CEMAC · Eurocodes
+              ${MODULE_NAMES.onigcValidation} · ${MODULE_NAMES.onacValidation} · CEMAC
             </div>
           </div>
         </aside>

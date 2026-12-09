@@ -60,8 +60,8 @@
   }
 
   function render() {
-    const { t, getLang, formatFCFA } = global.SIDICAM.i18n;
-    const { PLANS, FLEXPLAN_OPTIONS } = global.SIDICAM.data;
+    const { t, getLang, formatFCFA, formatDualPriceText, renderDualPriceHtml } = global.SIDICAM.i18n;
+    const { PLANS, FLEXPLAN_OPTIONS, PAYMENT_CHANNELS } = global.SIDICAM.data;
     const lang = getLang();
 
     const badge = document.getElementById('cartCount');
@@ -77,7 +77,7 @@
           <h4 style="margin:0 0 8px;font-family:var(--font-display);text-transform:uppercase;">${t('cart.confirm.title')}</h4>
           <p style="margin:0;font-size:0.88rem;">${t('cart.confirm.desc', {
             ref: lastOrderRef,
-            total: formatFCFA(lastOrderTotal),
+            total: formatDualPriceText(lastOrderTotal),
           })}</p>
         </div>
       `;
@@ -134,7 +134,7 @@
                   .map((optId) => {
                     const opt = FLEXPLAN_OPTIONS.find((o) => o.id === optId);
                     if (!opt) return '';
-                    return `<li><span>+ ${opt[lang].name}</span> <strong style="float:right;">${formatFCFA(opt.price)}</strong></li>`;
+                    return `<li><span>+ ${opt[lang].name}</span> <strong style="float:right;">${formatDualPriceText(opt.price)}</strong></li>`;
                   })
                   .join('')}
                 ${item.notes ? `<li style="color:var(--md-warm-anthracite);font-style:italic;">"${escapeHtml(item.notes)}"</li>` : ''}
@@ -145,9 +145,9 @@
           <div class="cart-item">
             <div class="cart-item-head">
               <div class="cart-item-title">${escapeHtml(title)}</div>
-              <div class="cart-item-price">${formatFCFA(item.totalPrice)}</div>
+              <div class="cart-item-price">${renderDualPriceHtml(item.totalPrice, { variant: 'stacked' })}</div>
             </div>
-            <div class="cart-item-sub">${t('cart.item.base')}: ${formatFCFA(item.basePrice)} · ${escapeHtml(item.planId)}</div>
+            <div class="cart-item-sub">${t('cart.item.base')}: ${formatDualPriceText(item.basePrice)} · ${escapeHtml(item.planId)}</div>
             ${optHtml}
             <button type="button" class="cart-remove-btn" data-remove-uid="${item.uid}">${t('cart.item.remove')}</button>
           </div>
@@ -163,7 +163,7 @@
     footer.innerHTML = `
       <div class="cart-subtotal-row">
         <span style="font-weight:700;color:var(--md-warm-anthracite);">${t('cart.subtotal')}</span>
-        <strong class="cart-subtotal-val">${formatFCFA(subtotal)}</strong>
+        <strong class="cart-subtotal-val">${renderDualPriceHtml(subtotal, { variant: 'stacked' })}</strong>
       </div>
       <div style="display:grid;gap:8px;margin-bottom:12px;">
         <input type="text" id="cartClientName" class="filter-select" placeholder="Votre nom complet *" />
@@ -178,10 +178,9 @@
           ${t('cart.payment.label')}
         </label>
         <select id="paymentMethodSelect" class="filter-select">
-          <option value="mtn_momo">MTN Mobile Money (MoMo)</option>
-          <option value="orange_money">Orange Money</option>
-          <option value="card">${t('cart.payment.card')}</option>
-          <option value="bank">${t('cart.payment.bank')}</option>
+          ${PAYMENT_CHANNELS.map(
+            (ch) => `<option value="${ch.id}">${escapeHtml(ch.label)}</option>`
+          ).join('')}
         </select>
       </div>
       <div style="display:grid;gap:8px;">

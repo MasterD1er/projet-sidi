@@ -5,7 +5,7 @@
   'use strict';
 
   const { useState } = global.React;
-  const { html, formatFCFA } = global.SIDICAM_ADMIN;
+  const { html, DualPrice, ORDER_STATUSES, enrichFcfaText } = global.SIDICAM_ADMIN;
 
   function OrdersView({ orders, payments, onUpdateStatus, highlightedOrderId }) {
     const [statusFilter, setStatusFilter] = useState('all');
@@ -16,17 +16,17 @@
     }
 
     const filtered = orders.filter((o) => (statusFilter === 'all' ? true : o.status === statusFilter));
-    const statuses = ['all', 'En attente de paiement', 'Payé', 'En modification', 'Livré', 'Annulé'];
+    const statuses = ['all', ...ORDER_STATUSES];
 
     return html`
       <div className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <div className="font-display text-xs tracking-widest uppercase text-[#3d879b]">
-              PRODUCTION &amp; ADAPTATIONS À LA CARTE
+              PRODUCTION & ADAPTATIONS À LA CARTE
             </div>
             <h1 className="font-display text-2xl sm:text-3xl text-[#042e38] uppercase mt-1">
-              Commandes &amp; Suivi FlexPlan
+              Commandes & Suivi FlexPlan
             </h1>
           </div>
 
@@ -76,7 +76,7 @@
                           return html`<a
                             href=${`payment.html?tx=${encodeURIComponent(pay.id)}`}
                             target="_blank"
-                            className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold hover:underline"
+                            className="px-2 py-0.5 rounded bg-[#3d879b]/15 border border-[#3d879b]/40 text-[#042e38] text-xs font-semibold hover:underline"
                           >
                             ✓ Reçu ${pay.receiptNumber}
                           </a>`;
@@ -84,7 +84,7 @@
                         return html`<a
                           href=${`payment.html?tx=${encodeURIComponent(pay.id)}`}
                           target="_blank"
-                          className="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold hover:underline"
+                          className="px-2 py-0.5 rounded bg-[#6e695e]/15 border border-[#6e695e]/35 text-[#333334] text-xs font-semibold hover:underline"
                         >
                           Tx ${pay.id} (${pay.status})
                         </a>`;
@@ -104,7 +104,9 @@
                   </div>
 
                   <div className="text-right">
-                    <div className="font-display text-2xl text-[#042e38]">${formatFCFA(order.amount)}</div>
+                    <div className="font-display text-2xl text-[#042e38]">
+                      <${DualPrice} amount=${order.amount} stacked=${true} />
+                    </div>
                     <div className="mt-2 flex items-center justify-end gap-2">
                       <label className="text-xs text-[#6e695e]">Statut :</label>
                       <select
@@ -112,11 +114,9 @@
                         onChange=${(e) => onUpdateStatus(order.id, e.target.value)}
                         className="px-2.5 py-1 rounded border border-[#042e38]/25 bg-white text-xs font-semibold text-[#042e38]"
                       >
-                        <option value="En attente de paiement">En attente de paiement</option>
-                        <option value="Payé">Payé</option>
-                        <option value="En modification">En modification</option>
-                        <option value="Livré">Livré</option>
-                        <option value="Annulé">Annulé</option>
+                        ${ORDER_STATUSES.map(
+                          (st) => html`<option key=${st} value=${st}>${st}</option>`
+                        )}
                       </select>
                     </div>
                   </div>
@@ -131,7 +131,7 @@
                           key=${opt}
                           className="px-2.5 py-1 rounded bg-[#3d879b]/12 text-[#042e38] text-xs font-semibold"
                         >
-                          + ${opt}
+                          + ${enrichFcfaText(opt)}
                         </span>
                       `
                     )}

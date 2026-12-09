@@ -5,6 +5,14 @@
 (function (global) {
   'use strict';
 
+  const pricingCfg = global.SIDICAM_PRICING;
+  const tierMonthlyText = (tierId, suffix) => {
+    if (!pricingCfg || !Array.isArray(pricingCfg.PRO_B2B_TIERS)) return '';
+    const tier = pricingCfg.PRO_B2B_TIERS.find((item) => item.id === tierId);
+    if (!tier || tier.monthlyPrice == null) return '';
+    return pricingCfg.formatDualPriceText(tier.monthlyPrice, { suffix });
+  };
+
   const translations = {
     fr: {
       // Navigation & Brand
@@ -14,6 +22,7 @@
       'nav.flexplan': 'FlexPlan',
       'nav.simulator': 'Simulateur budget',
       'nav.pro': 'Offre Pro / B2B',
+      'nav.track': 'Suivre ma commande',
       'nav.cart': 'Panier',
 
       // Hero
@@ -23,7 +32,7 @@
         "Accédez à des dossiers complets (plans architecturaux, notes de calcul conformes ONIGC / CEMAC & Eurocodes, DQE détaillé) valorisant nos matériaux locaux : BTC, pierre de taille, bois local et bambou.",
       'hero.cta.catalog': 'Explorer le catalogue',
       'hero.cta.simulator': 'Simuler mon budget chantier',
-      'hero.badge.onigc': 'Validé ONIGC / CEMAC',
+      'hero.badge.onigc': 'validation ONIGC & validation ONAC',
       'hero.badge.dqe': 'DQE & Structure inclus',
       'hero.badge.local': 'Matériaux locaux valorisés',
       'hero.stat.plans': 'Plans prêts à bâtir',
@@ -34,6 +43,9 @@
       'hero.card.spec1': 'Architecture bioclimatique & ventilation naturelle',
       'hero.card.spec2': 'Notes de calcul béton armé / BTC (Eurocodes & CEMAC)',
       'hero.card.spec3': 'Devis Quantitatif & Estimatif (DQE) anti-surcoût',
+      'hero.mat.stone': 'Pierre locale',
+      'hero.mat.wood': 'Bois local',
+      'hero.mat.bamboo': 'Bambou',
 
       // Section 1: Catalog
       'catalog.eyebrow': 'CATALOGUE E-COMMERCE DE PLANS',
@@ -66,7 +78,7 @@
       'catalog.empty.title': 'Aucun plan ne correspond à ces critères exacts',
       'catalog.empty.desc':
         'Élargissez l’emprise terrain, augmentez le budget maximal ou réinitialisez les filtres.',
-      'catalog.card.badge.onigc': 'Validé ONIGC / CEMAC',
+      'catalog.card.badge.onigc': 'validation ONIGC / CEMAC',
       'catalog.card.surface': 'Surface',
       'catalog.card.footprint': 'Emprise',
       'catalog.card.bedrooms': 'Chambres',
@@ -140,17 +152,17 @@
       'pro.subtitle':
         'Master Design SARL accompagne les acteurs du bâtiment et les communes dans la standardisation technique, la conformité CEMAC et le pilotage budgétaire.',
       'pro.tier1.name': 'Pack Artisan & Chantier',
-      'pro.tier1.price': '35 000 FCFA/mois',
+      'pro.tier1.price': tierMonthlyText('artisan', '/mois'),
       'pro.tier1.desc': 'Idéal pour chefs de chantier, PME BTP et auto-constructeurs encadrés.',
       'pro.tier1.f1': 'Accès aux fiches d’exécution BTC & béton armé',
       'pro.tier1.f2': 'Modèles DQE Excel paramétrables en FCFA',
       'pro.tier1.f3': '1 consultation technique visio / mois (Yaoundé)',
       'pro.tier2.name': 'Pack Promoteur & Immobilier',
-      'pro.tier2.price': '120 000 FCFA/mois',
+      'pro.tier2.price': tierMonthlyText('promoteur', '/mois'),
       'pro.tier2.desc': 'Conçu pour promoteurs locatifs, lotisseurs et diaspora multi-projets.',
       'pro.tier2.f1': '3 dossiers complets R+1 à R+3 / trimestre',
       'pro.tier2.f2': 'Adaptations FlexPlan prioritaires sous 48h',
-      'pro.tier2.f3': 'Vérification conformité ONIGC / permis de bâtir',
+      'pro.tier2.f3': 'validation ONIGC & validation ONAC / Vérificateur Mairie',
       'pro.tier3.name': 'Partenariat Collectivités & B2B',
       'pro.tier3.price': 'Sur devis FCFA',
       'pro.tier3.desc': 'Mairies, programmes d’habitat social, ONG et aménageurs urbains.',
@@ -184,7 +196,7 @@
       'footer.tagline': 'Design your future — Architecture bioclimatique & Ingénierie démocratisée.',
       'footer.location': 'Master Design SARL · Yaoundé, Cameroun',
       'footer.logoSlot': 'Emplacement Logo Circulaire Master Design (fond clair ou #042e38 uniquement)',
-      'footer.standards': 'Référentiels : ONIGC · Normes CEMAC · Eurocodes · Matériaux Locaux',
+      'footer.standards': 'Référentiels : validation ONIGC · validation ONAC · Vérificateur Mairie · Normes CEMAC · Eurocodes',
     },
 
     en: {
@@ -195,6 +207,7 @@
       'nav.flexplan': 'FlexPlan',
       'nav.simulator': 'Budget Simulator',
       'nav.pro': 'Pro / B2B',
+      'nav.track': 'Track my order',
       'nav.cart': 'Cart',
 
       // Hero
@@ -204,7 +217,7 @@
         'Access complete technical packages (architectural drawings, ONIGC / CEMAC & Eurocode structural calculations, itemized BOQ/DQE) championing local Cameroonian materials: CEB/BTC, cut stone, local timber, and bamboo.',
       'hero.cta.catalog': 'Browse Plan Catalog',
       'hero.cta.simulator': 'Estimate Build Budget',
-      'hero.badge.onigc': 'ONIGC / CEMAC Validated',
+      'hero.badge.onigc': 'validation ONIGC & validation ONAC',
       'hero.badge.dqe': 'BOQ & Structure Included',
       'hero.badge.local': 'Local Materials First',
       'hero.stat.plans': 'Build-ready plans',
@@ -215,6 +228,9 @@
       'hero.card.spec1': 'Bioclimatic architecture & natural cross-ventilation',
       'hero.card.spec2': 'Reinforced concrete / CEB calculations (Eurocodes & CEMAC)',
       'hero.card.spec3': 'Itemized Bill of Quantities (DQE) to prevent overruns',
+      'hero.mat.stone': 'Local stone',
+      'hero.mat.wood': 'Local timber',
+      'hero.mat.bamboo': 'Bamboo',
 
       // Section 1: Catalog
       'catalog.eyebrow': 'E-COMMERCE PLAN CATALOG',
@@ -247,7 +263,7 @@
       'catalog.empty.title': 'No plans match these exact criteria',
       'catalog.empty.desc':
         'Try widening the plot footprint, increasing the max budget, or resetting filters.',
-      'catalog.card.badge.onigc': 'ONIGC / CEMAC Validated',
+      'catalog.card.badge.onigc': 'validation ONIGC / CEMAC',
       'catalog.card.surface': 'Area',
       'catalog.card.footprint': 'Footprint',
       'catalog.card.bedrooms': 'Bedrooms',
@@ -322,17 +338,17 @@
       'pro.subtitle':
         'Master Design SARL supports construction professionals and local councils with technical standardization, CEMAC compliance, and cost control.',
       'pro.tier1.name': 'Contractor & Site Pack',
-      'pro.tier1.price': '35 000 FCFA/month',
+      'pro.tier1.price': tierMonthlyText('artisan', '/month'),
       'pro.tier1.desc': 'Ideal for site supervisors, SMEs, and guided self-builders.',
       'pro.tier1.f1': 'Access to CEB & reinforced concrete detail sheets',
       'pro.tier1.f2': 'Customizable FCFA Excel BOQ (DQE) templates',
       'pro.tier1.f3': '1 monthly technical video review (Yaoundé team)',
       'pro.tier2.name': 'Developer & Real Estate Pack',
-      'pro.tier2.price': '120 000 FCFA/month',
+      'pro.tier2.price': tierMonthlyText('promoteur', '/month'),
       'pro.tier2.desc': 'Built for rental developers, subdivisions, and diaspora investors.',
       'pro.tier2.f1': '3 full G+1 to G+3 technical packages / quarter',
       'pro.tier2.f2': 'Priority 48h FlexPlan adaptations',
-      'pro.tier2.f3': 'ONIGC / building permit compliance check',
+      'pro.tier2.f3': 'validation ONIGC & validation ONAC / Vérificateur Mairie',
       'pro.tier3.name': 'Municipalities & B2B Partnership',
       'pro.tier3.price': 'Custom Quote FCFA',
       'pro.tier3.desc': 'City councils, social housing programs, NGOs, and urban planners.',
@@ -366,7 +382,7 @@
       'footer.tagline': 'Design your future — Bioclimatic architecture & democratized engineering.',
       'footer.location': 'Master Design SARL · Yaoundé, Cameroon',
       'footer.logoSlot': 'Master Design Circular Logo Slot (light or #042e38 background only)',
-      'footer.standards': 'Standards: ONIGC · CEMAC Norms · Eurocodes · Local Materials',
+      'footer.standards': 'Standards: validation ONIGC · validation ONAC · Vérificateur Mairie · CEMAC Norms · Eurocodes',
     },
   };
 
@@ -383,9 +399,20 @@
     return str;
   }
 
-  function formatFCFA(amount) {
-    const num = Math.round(Number(amount) || 0);
-    return num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' FCFA';
+  function formatFCFA(amount, suffix) {
+    return global.SIDICAM_PRICING.formatFCFA(amount, suffix);
+  }
+
+  function formatUSD(amount, suffix) {
+    return global.SIDICAM_PRICING.formatUSD(amount, suffix);
+  }
+
+  function formatDualPriceText(amount, options) {
+    return global.SIDICAM_PRICING.formatDualPriceText(amount, options);
+  }
+
+  function renderDualPriceHtml(amount, options) {
+    return global.SIDICAM_PRICING.renderDualPriceHtml(amount, options);
   }
 
   function setLang(lang) {
@@ -412,5 +439,13 @@
   }
 
   global.SIDICAM = global.SIDICAM || {};
-  global.SIDICAM.i18n = { t, setLang, getLang, formatFCFA };
+  global.SIDICAM.i18n = {
+    t,
+    setLang,
+    getLang,
+    formatFCFA,
+    formatUSD,
+    formatDualPriceText,
+    renderDualPriceHtml,
+  };
 })(window);

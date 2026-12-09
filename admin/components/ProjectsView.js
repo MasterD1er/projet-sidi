@@ -5,50 +5,14 @@
   'use strict';
 
   const { useState } = global.React;
-  const { html, formatFCFA } = global.SIDICAM_ADMIN;
-
-  function createBlankProject(count) {
-    const num = String(120 + count).padStart(3, '0');
-    return {
-      id: `MD-NEW-${num}`,
-      name: 'Nouvelle Villa Bioclimatique',
-      typology: 'Plain-pied',
-      style: 'Bioclimatique contemporain',
-      status: 'brouillon',
-      badges: ['BTC locale'],
-      surfaceHabitable: 110,
-      surfaceAnnexe: 20,
-      length: 13,
-      width: 9,
-      plotMinLength: 17,
-      plotMinWidth: 13,
-      bedrooms: 3,
-      suites: 1,
-      bathrooms: 2,
-      parking: 1,
-      roofType: 'Toiture 2 pentes ventilée',
-      constructiveSystem: 'BTC',
-      bioclimaticOptions: ['ventilation', 'debords'],
-      foundationType: 'Semelles filantes & soubassement pierre',
-      mainImage: 'assets/plans/plan-mfoundi-btc.jpg',
-      gallery3d: [],
-      blueprintFiles: [],
-      deliverables: { pdf: '', dwg: '', rsa: '', dqe: '' },
-      onigcValidated: false,
-      engineerId: 'eng-1',
-      norms: ['Normes CEMAC'],
-      qrCodeId: `SIDI-QR-2026-0${num}`,
-      priceFullPack: 95000,
-      priceCalcOnly: 35000,
-      dqeQuantities: { cementBags: 190, steelKg: 1300, blocksCount: 3900, timberM3: 4.0 },
-      flexOptions: {
-        redistribution: { active: true, price: 15000, label: 'Redistribution intérieure' },
-        fondation: { active: true, price: 20000, label: 'Adaptation au sol / fondation' },
-        facade: { active: true, price: 15000, label: 'Modification de façade' },
-        vues3d: { active: true, price: 10000, label: 'Vues 3D supplémentaires' },
-      },
-    };
-  }
+  const {
+    html,
+    DualPrice,
+    TYPOLOGIES,
+    MODULE_NAMES,
+    createBlankProject,
+    getValidationBadgeLabel,
+  } = global.SIDICAM_ADMIN;
 
   function ProjectsView({ projects, editingProject, onStartEdit, onCancelEdit, onSaveProject }) {
     const [search, setSearch] = useState('');
@@ -106,10 +70,9 @@
                   className="px-3 py-2 rounded border border-[#042e38]/20 text-sm bg-white"
                 >
                   <option value="all">Toutes typologies</option>
-                  <option value="Plain-pied">Plain-pied</option>
-                  <option value="Duplex">Duplex</option>
-                  <option value="R+1 à R+3">R+1 à R+3</option>
-                  <option value="Économique">Économique</option>
+                  ${TYPOLOGIES.map(
+                    (tp) => html`<option key=${tp.id} value=${tp.adminValue}>${tp.adminValue}</option>`
+                  )}
                 </select>
                 <select
                   value=${statusFilter}
@@ -127,52 +90,52 @@
                 <table className="w-full text-left border-collapse text-sm">
                   <thead>
                     <tr className="bg-[#f4f6f8] text-[#6e695e] text-xs uppercase border-b border-[#042e38]/10">
-                      <th className="py-3 px-4">Aperçu</th>
-                      <th className="py-3 px-4">Référence &amp; Nom</th>
-                      <th className="py-3 px-4">Typologie</th>
-                      <th className="py-3 px-4">Surface</th>
-                      <th className="py-3 px-4">Prix Pack</th>
-                      <th className="py-3 px-4">Validation ONIGC</th>
-                      <th className="py-3 px-4">Statut</th>
-                      <th className="py-3 px-4 text-right">Actions</th>
+                      <th className="py-2.5 px-3">Aperçu</th>
+                      <th className="py-2.5 px-3">Référence & Nom</th>
+                      <th className="py-2.5 px-3">Typologie</th>
+                      <th className="py-2.5 px-3">Surface</th>
+                      <th className="py-2.5 px-3">Prix Pack</th>
+                      <th className="py-2.5 px-3">${MODULE_NAMES.onigcValidation} / ${MODULE_NAMES.onacValidation}</th>
+                      <th className="py-2.5 px-3">Statut</th>
+                      <th className="py-2.5 px-3 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#042e38]/10">
                     ${filtered.map(
                       (p) => html`
                         <tr key=${p.id} className="hover:bg-[#f4f6f8]/60">
-                          <td className="py-3 px-4">
+                          <td className="py-2.5 px-3">
                             <img
                               src=${p.mainImage}
                               alt=${p.name}
                               style=${{ objectPosition: p.mainImagePosition || '50% 50%' }}
-                              className="w-20 h-12 object-cover rounded border border-[#042e38]/15"
+                              className="w-16 h-11 object-cover rounded border border-[#042e38]/15"
                             />
                           </td>
-                          <td className="py-3 px-4">
+                          <td className="py-2.5 px-3">
                             <div className="font-display text-xs text-[#3d879b]">${p.id}</div>
                             <div className="font-bold text-[#042e38]">${p.name}</div>
                             <div className="text-xs text-[#6e695e]">${p.constructiveSystem}</div>
                           </td>
-                          <td className="py-3 px-4 text-[#333334]">${p.typology}</td>
-                          <td className="py-3 px-4 font-semibold text-[#042e38]">${p.surfaceHabitable} m²</td>
-                          <td className="py-3 px-4 font-display text-[#042e38] whitespace-nowrap">
-                            ${formatFCFA(p.priceFullPack)}
+                          <td className="py-2.5 px-3 text-[#333334]">${p.typology}</td>
+                          <td className="py-2.5 px-3 font-semibold text-[#042e38] whitespace-nowrap">${p.surfaceHabitable} m²</td>
+                          <td className="py-2.5 px-3 font-display text-[#042e38] whitespace-nowrap">
+                            <${DualPrice} amount=${p.priceFullPack} />
                           </td>
-                          <td className="py-3 px-4">
+                          <td className="py-2.5 px-3">
                             <span
-                              className=${`px-2.5 py-1 rounded text-xs font-semibold ${
-                                p.onigcValidated
+                              className=${`inline-block px-2 py-1 rounded text-xs font-semibold ${
+                                p.onigcValidated || p.onacValidated
                                   ? 'bg-[#3d879b]/15 text-[#042e38]'
                                   : 'bg-[#6e695e]/15 text-[#6e695e]'
                               }`}
                             >
-                              ${p.onigcValidated ? '✓ Validé ONIGC' : 'En attente'}
+                              ${p.onigcValidated || p.onacValidated ? `✓ ${getValidationBadgeLabel(p, 'fr')}` : 'En attente'}
                             </span>
                           </td>
-                          <td className="py-3 px-4">
+                          <td className="py-2.5 px-3">
                             <span
-                              className=${`px-2.5 py-1 rounded text-xs font-semibold ${
+                              className=${`px-2 py-1 rounded text-xs font-semibold ${
                                 p.status === 'publie'
                                   ? 'bg-[#042e38] text-white'
                                   : 'bg-[#939598]/25 text-[#333334]'
@@ -181,7 +144,7 @@
                               ${p.status === 'publie' ? 'Publié' : 'Brouillon'}
                             </span>
                           </td>
-                          <td className="py-3 px-4 text-right whitespace-nowrap space-x-2">
+                          <td className="py-2.5 px-3 text-right whitespace-nowrap space-x-1.5">
                             <button
                               type="button"
                               onClick=${() => setPreviewProject(p)}
@@ -238,13 +201,7 @@
                   className="w-full h-full object-cover"
                 />
                 <span className="absolute top-3 left-3 px-2 py-1 rounded bg-[#042e38]/90 text-white font-display text-[11px] uppercase">
-                  ${previewProject.onigcValidated && previewProject.onacValidated
-                    ? 'Validé ONIGC & ONAC'
-                    : previewProject.onigcValidated
-                    ? 'Validé ONIGC / CEMAC'
-                    : previewProject.onacValidated
-                    ? 'Validé ONAC'
-                    : 'En relecture ONIGC / ONAC'}
+                  ${getValidationBadgeLabel(previewProject, 'fr')}
                 </span>
                 <span className="absolute top-3 right-3 px-2 py-1 rounded bg-white/95 text-[#042e38] font-display text-[11px] uppercase">
                   ${previewProject.constructiveSystem}
@@ -270,7 +227,7 @@
                 <div className="flex items-center justify-between border-t border-[#042e38]/10 pt-3">
                   <span className="text-xs text-[#6e695e]">Plans + Structure + DQE</span>
                   <strong className="font-display text-xl text-[#042e38]">
-                    ${formatFCFA(previewProject.priceFullPack)}
+                    <${DualPrice} amount=${previewProject.priceFullPack} stacked=${true} />
                   </strong>
                 </div>
               </div>

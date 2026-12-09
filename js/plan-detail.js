@@ -63,12 +63,11 @@
     return { photos, blueprints, all: [...photos, ...blueprints] };
   }
 
-  const BIOCLIM_LABELS = {
-    ventilation: { fr: 'Ventilation naturelle traversante', en: 'Cross natural ventilation' },
-    debords: { fr: 'Débords solaires & brise-soleil', en: 'Solar overhangs & shading louvers' },
-    eau: { fr: 'Récupération eau de pluie', en: 'Rainwater harvesting' },
-    inertie: { fr: 'Inertie thermique / patio frais', en: 'Thermal mass / cooling courtyard' },
-  };
+  function getBioclimLabel(key, lang) {
+    const list = (global.SIDICAM.data && global.SIDICAM.data.BIOCLIMATIC_CHOICES) || [];
+    const found = list.find((item) => item.id === key);
+    return found ? found[lang] || found.fr : key;
+  }
 
   function showToast(msg) {
     const el = document.getElementById('toastNotice');
@@ -89,7 +88,8 @@
 
   function getRequestedPlanId() {
     const params = new URLSearchParams(global.location.search);
-    return params.get('id') || 'MD-BTC-115';
+    const defaultPlan = global.SIDICAM.data.PLANS[0];
+    return params.get('id') || (defaultPlan ? defaultPlan.id : 'MD-BTC-115');
   }
 
   function getActiveFlexList(project) {
@@ -116,9 +116,11 @@
   }
 
   function computeSelectedTotal(project) {
+    const { PACK_PRICING_DEFAULTS } = global.SIDICAM.data;
     const basePrice =
       selectedPack === 'calc'
-        ? Number(project.priceCalcOnly) || Math.round((Number(project.priceFullPack) || 0) * 0.4)
+        ? Number(project.priceCalcOnly) ||
+          Math.round((Number(project.priceFullPack) || 0) * PACK_PRICING_DEFAULTS.calcOnlyRatio)
         : Number(project.priceFullPack) || 0;
 
     const flexList = getActiveFlexList(project);
@@ -131,6 +133,7 @@
   }
 
   function computeConstructionBudget(project, simulatorConfig, pricing) {
+    const { SIMULATOR_DEFAULTS, DEFAULT_PRICING } = global.SIDICAM.config;
     const surface = Number(project.surfaceHabitable) || 100;
     const typ = String(project.typology || '').toLowerCase();
     const typeKey = typ.includes('r+') || typ.includes('immeuble')
@@ -144,12 +147,12 @@
       ? 'btc'
       : 'parpaing';
 
-    const baseRate = (simulatorConfig && simulatorConfig.baseRatePerSqm && simulatorConfig.baseRatePerSqm[typeKey]) || 215000;
+    const baseRate =
+      (simulatorConfig && simulatorConfig.baseRatePerSqm && simulatorConfig.baseRatePerSqm[typeKey]) ||
+      SIMULATOR_DEFAULTS.baseRatePerSqm[typeKey] ||
+      SIMULATOR_DEFAULTS.baseRatePerSqm['plain-pied'];
     const sysMult = (simulatorConfig && simulatorConfig.systemMultiplier && simulatorConfig.systemMultiplier[sysKey]) || 1;
-    const zones = (pricing && pricing.zones) || [
-      { id: 'yde', name: 'Yaoundé & Centre Urbain', coeff: 1.05 },
-      { id: 'dla', name: 'Douala & Littoral', coeff: 1.08 },
-    ];
+    const zones = (pricing && pricing.zones && pricing.zones.length > 0 ? pricing.zones : DEFAULT_PRICING.zones);
     const zone = zones.find((z) => z.id === selectedZoneId) || zones[0];
     const ratePerSqm = Math.round((baseRate * sysMult * (zone ? zone.coeff : 1)) / 100) * 100;
     return {
@@ -179,7 +182,8 @@
     const root = document.getElementById('planDetailRoot');
     if (!root || !detailData) return;
 
-    const { getLang, formatFCFA, t } = global.SIDICAM.i18n;
+    const { getLang, renderDualPriceHtml, formatDualPriceText, t } = global.SIDICAM.i18n;
+    const { PACK_PRICING_DEFAULTS, MODULE_NAMES, getValidationBadgeLabel } = global.SIDICAM.data;
     const lang = getLang();
     const { project, front, engineer, similar, pricing, simulatorConfig } = detailData;
 
@@ -209,7 +213,8 @@
     const budget = computeConstructionBudget(project, simulatorConfig, pricing);
 
     const calcPrice =
-      Number(project.priceCalcOnly) || Math.round((Number(project.priceFullPack) || 0) * 0.4);
+      Number(project.priceCalcOnly) ||
+      Math.round((Number(project.priceFullPack) || 0) * PACK_PRICING_DEFAULTS.calcOnlyRatio);
 
     const dqe = project.dqeQuantities || { cementBags: 0, steelKg: 0, blocksCount: 0, timberM3: 0 };
     const deliverablesSummary =
@@ -251,13 +256,7 @@
                     <span class="tech-badge tech-badge--onigc">
                       ${isActiveBlueprint
                         ? `📐 ${escapeHtml(activeMedia.label)}`
-                        : project.onigcValidated && project.onacValidated
-                        ? (isEn ? '✓ ONIGC & ONAC Validated' : '✓ Validé ONIGC & ONAC')
-                        : project.onigcValidated
-                        ? (isEn ? '✓ ONIGC Validated' : '✓ Validé ONIGC / CEMAC')
-                        : project.onacValidated
-                        ? (isEn ? '✓ ONAC Validated' : '✓ Validé ONAC')
-                        : (isEn ? 'ONIGC / ONAC Review' : 'En relecture ONIGC / ONAC')}
+                        : `✓ ${escapeHtml(getValidationBadgeLabel(project, lang))}`}
                     </span>
                     <span class="tech-badge tech-badge--material">${escapeHtml(project.constructiveSystem)}</span>
                   </div>
@@ -391,7 +390,7 @@
                       <div class="pack-option-desc">Plans archi PDF + CAO DWG + Note calcul RSA + DQE FCFA</div>
                     </div>
                   </div>
-                  <strong class="pack-option-price">${formatFCFA(project.priceFullPack)}</strong>
+                  <strong class="pack-option-price">${renderDualPriceHtml(project.priceFullPack, { variant: 'stacked' })}</strong>
                 </label>
 
                 <label class="pack-option-card ${selectedPack === 'calc' ? 'is-selected' : ''}">
@@ -402,7 +401,7 @@
                       <div class="pack-option-desc">Dimensionnement Eurocodes/CEMAC + Ferraillage + DQE</div>
                     </div>
                   </div>
-                  <strong class="pack-option-price">${formatFCFA(calcPrice)}</strong>
+                  <strong class="pack-option-price">${renderDualPriceHtml(calcPrice, { variant: 'stacked' })}</strong>
                 </label>
               </div>
 
@@ -425,7 +424,7 @@
                             <input type="checkbox" value="${escapeHtml(opt.id)}" ${checked ? 'checked' : ''} data-detail-flex />
                             <span>${escapeHtml(opt.label)}</span>
                           </label>
-                          <span class="detail-flex-price">+${formatFCFA(opt.price)}</span>
+                          <span class="detail-flex-price">${renderDualPriceHtml(opt.price, { prefix: '+', variant: 'stacked' })}</span>
                         </div>
                       `;
                     })
@@ -447,7 +446,7 @@
                     ${selectedFlexKeys.length > 0 ? `+ ${selectedFlexKeys.length} option(s) FlexPlan` : (isEn ? 'Standard ready-to-build pack' : 'Pack standard prêt à bâtir')}
                   </div>
                 </div>
-                <div class="detail-total-price">${formatFCFA(total)}</div>
+                <div class="detail-total-price">${renderDualPriceHtml(total, { variant: 'stacked' })}</div>
               </div>
 
               <div style="display:grid;gap:9px;">
@@ -477,7 +476,7 @@
               ${isEn ? 'Architecture & Spaces' : 'Présentation & Distribution'}
             </button>
             <button type="button" class="detail-tab-btn ${activeTab === 'specs' ? 'is-active' : ''}" data-detail-tab="specs">
-              ${isEn ? 'Technical Datasheet' : 'Fiche Technique & ONIGC'}
+              ${isEn ? `Technical Datasheet (${MODULE_NAMES.onigcValidation} / ${MODULE_NAMES.onacValidation})` : `Fiche Technique (${MODULE_NAMES.onigcValidation} & ${MODULE_NAMES.onacValidation})`}
             </button>
             <button type="button" class="detail-tab-btn ${activeTab === 'deliverables' ? 'is-active' : ''}" data-detail-tab="deliverables">
               ${isEn ? 'Deliverables & BOQ' : 'Contenu du Dossier & DQE'}
@@ -497,7 +496,7 @@
                     <div class="detail-bioclim-pills">
                       ${(project.bioclimaticOptions || [])
                         .map((k) => {
-                          const lbl = (BIOCLIM_LABELS[k] && BIOCLIM_LABELS[k][lang]) || k;
+                          const lbl = getBioclimLabel(k, lang);
                           return `<span class="detail-bioclim-pill">✓ ${escapeHtml(lbl)}</span>`;
                         })
                         .join('')}
@@ -573,8 +572,8 @@
                       <tr><th>Type de toiture</th><td>${escapeHtml(project.roofType || 'Toiture ventilée')}</td></tr>
                       <tr><th>Normes & Référentiels</th><td>${escapeHtml(complianceNote)}</td></tr>
                       <tr><th>Ingénieur ONIGC / Architecte ONAC validateur</th><td>${escapeHtml(engineer.name)} — ${escapeHtml(engineer.reg)}</td></tr>
-                      <tr><th>Visas réglementaires</th><td>${[project.onigcValidated ? '✓ ONIGC / CEMAC' : null, project.onacValidated ? '✓ ONAC' : null].filter(Boolean).join(' · ') || 'En cours de visa'}</td></tr>
-                      <tr><th>Certificat QR Mairie</th><td>${escapeHtml(project.qrCodeId || 'Généré à la livraison')}</td></tr>
+                      <tr><th>Visas réglementaires</th><td>${[project.onigcValidated ? `✓ ${MODULE_NAMES.onigcValidation}` : null, project.onacValidated ? `✓ ${MODULE_NAMES.onacValidation}` : null].filter(Boolean).join(' · ') || 'En cours de visa'}</td></tr>
+                      <tr><th>${MODULE_NAMES.municipalityVerifier} (Certificat QR)</th><td>${escapeHtml(project.qrCodeId || 'Généré à la livraison')}</td></tr>
                     </table>
                   </div>
                 `
@@ -617,7 +616,7 @@
             <!-- Colonne latérale : Budget travaux en direct par zone Cameroun -->
             <aside id="budget-section">
               <div class="detail-budget-panel">
-                <div style="font-family:var(--font-display);font-size:0.78rem;letter-spacing:0.08em;color:#7fd0e6;text-transform:uppercase;">
+                <div style="font-family:var(--font-display);font-size:0.78rem;letter-spacing:0.08em;color:#ffffff;opacity:0.85;text-transform:uppercase;">
                   ${isEn ? 'LIVE CONSTRUCTION ESTIMATE' : 'ESTIMATION BUDGET CHANTIER LIVE'}
                 </div>
                 <h3>${isEn ? 'Estimated Build Cost in FCFA' : 'Coût estimatif de réalisation'}</h3>
@@ -636,9 +635,9 @@
                     .join('')}
                 </select>
 
-                <div class="detail-budget-amount">${formatFCFA(budget.total)}</div>
-                <div style="font-size:0.82rem;opacity:0.86;">
-                  ≈ <strong>${formatFCFA(budget.ratePerSqm)} / m²</strong> · ${project.surfaceHabitable} m² (${escapeHtml(budget.zoneName)})
+                <div class="detail-budget-amount">${renderDualPriceHtml(budget.total, { variant: 'stacked-left' })}</div>
+                <div style="font-size:0.82rem;opacity:0.88;">
+                  ≈ <strong>${formatDualPriceText(budget.ratePerSqm, { suffix: ' / m²' })}</strong> · ${project.surfaceHabitable} m² (${escapeHtml(budget.zoneName)})
                 </div>
 
                 <div style="margin-top:16px;padding-top:14px;border-top:1px solid rgba(255,255,255,0.16);font-size:0.78rem;opacity:0.85;line-height:1.5;">
@@ -685,7 +684,7 @@
                         <div class="plan-media">
                           <img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.title[lang] || p.title.fr)}" loading="lazy" style="object-position:${escapeHtml(p.imagePosition || '50% 50%')};" />
                           <div class="plan-badges-top">
-                            <span class="tech-badge tech-badge--onigc">${t('catalog.card.badge.onigc')}</span>
+                            <span class="tech-badge tech-badge--onigc">${escapeHtml(getValidationBadgeLabel(p, lang))}</span>
                             <span class="tech-badge tech-badge--material">${escapeHtml(p.dominantMaterial[lang] || p.dominantMaterial.fr)}</span>
                           </div>
                           <span class="plan-ref">${escapeHtml(p.id)}</span>
@@ -708,7 +707,7 @@
                           </div>
                           <div class="plan-price-row">
                             <span style="font-size:0.78rem;color:var(--md-warm-anthracite);">DWG + PDF + DQE</span>
-                            <strong class="plan-price">${formatFCFA(p.price)}</strong>
+                            <strong class="plan-price">${renderDualPriceHtml(p.price, { variant: 'stacked' })}</strong>
                           </div>
                         </div>
                       </article>
@@ -849,7 +848,8 @@
       // Fallback to static js/data.js if offline
     }
 
-    // Fallback construction from js/data.js
+    // Fallback construction from centralized src/data/plansData.js
+    const { PACK_PRICING_DEFAULTS, ENGINEERS_ONIGC, DEFAULT_PRICING } = global.SIDICAM.data;
     const fallbackPlan =
       global.SIDICAM.data.PLANS.find((p) => p.id === planId) || global.SIDICAM.data.PLANS[0];
     if (!fallbackPlan) {
@@ -862,8 +862,13 @@
       return;
     }
 
+    const seedProject =
+      (global.SIDICAM_PLANS_DATA &&
+        global.SIDICAM_PLANS_DATA.SEED_PROJECTS.find((sp) => sp.id === fallbackPlan.id)) ||
+      null;
+
     detailData = {
-      project: {
+      project: seedProject || {
         id: fallbackPlan.id,
         name: fallbackPlan.title.fr,
         typology: fallbackPlan.typology,
@@ -883,22 +888,18 @@
         mainImage: fallbackPlan.image,
         gallery3d: [fallbackPlan.image],
         blueprintFiles: [],
-        onigcValidated: true,
-        qrCodeId: `SIDI-QR-2026-${fallbackPlan.id}`,
+        onigcValidated: Boolean(fallbackPlan.onigcValidated),
+        onacValidated: Boolean(fallbackPlan.onacValidated),
+        qrCodeId: fallbackPlan.qrCodeId || `SIDI-QR-2026-${fallbackPlan.id}`,
         priceFullPack: fallbackPlan.price,
-        priceCalcOnly: Math.round(fallbackPlan.price * 0.4),
+        priceCalcOnly: Math.round(fallbackPlan.price * PACK_PRICING_DEFAULTS.calcOnlyRatio),
         dqeQuantities: { cementBags: 210, steelKg: 1450, blocksCount: 4200, timberM3: 4.5 },
         flexOptions: {},
       },
       front: fallbackPlan,
-      engineer: { name: 'Ing. Jean-Marc Etoundi', reg: 'ONIGC N° 0412-GC' },
+      engineer: ENGINEERS_ONIGC[0],
       similar: global.SIDICAM.data.PLANS.filter((p) => p.id !== fallbackPlan.id).slice(0, 3),
-      pricing: {
-        zones: [
-          { id: 'yde', name: 'Yaoundé & Centre Urbain', coeff: 1.05 },
-          { id: 'dla', name: 'Douala & Littoral', coeff: 1.08 },
-        ],
-      },
+      pricing: DEFAULT_PRICING,
       simulatorConfig: global.SIDICAM.data.SIMULATOR_CONFIG,
     };
     activeMedia = null;

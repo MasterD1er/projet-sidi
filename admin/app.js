@@ -12,6 +12,7 @@
     INITIAL_ORDERS,
     INITIAL_PRICING,
     INITIAL_USERS,
+    createBlankProject,
     Sidebar,
     DashboardView,
     ProjectsView,
@@ -51,49 +52,6 @@
   }
 
   global.SIDICAM_ADMIN.uploadFile = uploadFile;
-
-  function createBlankProject(count) {
-    const num = String(120 + count).padStart(3, '0');
-    return {
-      id: `MD-NEW-${num}`,
-      name: 'Nouvelle Villa Bioclimatique',
-      typology: 'Plain-pied',
-      style: 'Bioclimatique contemporain',
-      status: 'brouillon',
-      badges: ['BTC locale'],
-      surfaceHabitable: 110,
-      surfaceAnnexe: 20,
-      length: 13,
-      width: 9,
-      plotMinLength: 17,
-      plotMinWidth: 13,
-      bedrooms: 3,
-      suites: 1,
-      bathrooms: 2,
-      parking: 1,
-      roofType: 'Toiture 2 pentes ventilée',
-      constructiveSystem: 'BTC',
-      bioclimaticOptions: ['ventilation', 'debords'],
-      foundationType: 'Semelles filantes & soubassement pierre',
-      mainImage: 'assets/plans/plan-mfoundi-btc.jpg',
-      gallery3d: [],
-      blueprintFiles: [],
-      deliverables: { pdf: '', dwg: '', rsa: '', dqe: '' },
-      onigcValidated: false,
-      engineerId: 'eng-1',
-      norms: ['Normes CEMAC'],
-      qrCodeId: `SIDI-QR-2026-0${num}`,
-      priceFullPack: 95000,
-      priceCalcOnly: 35000,
-      dqeQuantities: { cementBags: 190, steelKg: 1300, blocksCount: 3900, timberM3: 4.0 },
-      flexOptions: {
-        redistribution: { active: true, price: 15000, label: 'Redistribution intérieure' },
-        fondation: { active: true, price: 20000, label: 'Adaptation au sol / fondation' },
-        facade: { active: true, price: 15000, label: 'Modification de façade' },
-        vues3d: { active: true, price: 10000, label: 'Vues 3D supplémentaires' },
-      },
-    };
-  }
 
   function AdminApp() {
     const [authChecking, setAuthChecking] = useState(true);
@@ -379,7 +337,7 @@
             <div className="flex flex-wrap items-center gap-2 text-[#6e695e]">
               <span
                 className=${`inline-block w-2 h-2 rounded-full ${
-                  apiConnected ? 'bg-emerald-500' : 'bg-amber-500'
+                  apiConnected ? 'bg-[#3d879b]' : 'bg-[#6e695e]'
                 }`}
               ></span>
               <span>

@@ -6,19 +6,25 @@
   'use strict';
 
   const { useState } = global.React;
-  const { html, formatFCFA } = global.SIDICAM_ADMIN;
+  const { html, DualPrice, formatUSD, INITIAL_PRICING, SIMULATOR_DEFAULTS } = global.SIDICAM_ADMIN;
 
   function PricingView({ pricing, onUpdateMaterial, onUpdateZone, onResetPricing }) {
-    const [sampleSurface, setSampleSurface] = useState(115);
+    const cal = SIMULATOR_DEFAULTS.adminCalibration;
+    const [sampleSurface, setSampleSurface] = useState(cal.defaultSurface);
 
-    const ciment = pricing.materials.find((m) => m.id === 'ciment')?.price || 5200;
-    const acier = pricing.materials.find((m) => m.id === 'acier')?.price || 685000;
-    const btc = pricing.materials.find((m) => m.id === 'btc')?.price || 240;
-    const laborPct = pricing.materials.find((m) => m.id === 'maindoeuvre')?.price || 34;
+    const defPrice = (id) => (INITIAL_PRICING.materials.find((m) => m.id === id) || {}).price || 0;
+    const ciment = pricing.materials.find((m) => m.id === 'ciment')?.price || defPrice('ciment');
+    const acier = pricing.materials.find((m) => m.id === 'acier')?.price || defPrice('acier');
+    const btc = pricing.materials.find((m) => m.id === 'btc')?.price || defPrice('btc');
+    const laborPct = pricing.materials.find((m) => m.id === 'maindoeuvre')?.price || defPrice('maindoeuvre');
 
-    // Indicative structural & masonry base cost per m² derived from live material prices
+    // Indicative structural & masonry base cost per m² derived from centralized formula
     const baseMaterialsCost =
-      sampleSurface * (1.8 * ciment + 0.012 * acier + 35 * btc + 28000);
+      sampleSurface *
+      (cal.cementBagsPerSqm * ciment +
+        cal.steelTonsPerSqm * acier +
+        cal.btcUnitsPerSqm * btc +
+        cal.miscPerSqm);
     const totalBaseEstimate = baseMaterialsCost * (1 + laborPct / 100);
 
     return html`
@@ -26,10 +32,10 @@
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <div className="font-display text-xs tracking-widest uppercase text-[#3d879b]">
-              BASE DE PRIX MARCHÉ CAMEROUN · SIMULATEUR &amp; DQE
+              BASE DE PRIX MARCHÉ CAMEROUN · SIMULATEUR & DQE
             </div>
             <h1 className="font-display text-2xl sm:text-3xl text-[#042e38] uppercase mt-1">
-              Référentiel Prix &amp; Simulateur FCFA
+              Référentiel Prix & Simulateur FCFA
             </h1>
           </div>
 
@@ -46,7 +52,7 @@
         <div className="bg-white rounded-lg border border-[#042e38]/12 shadow-sm overflow-hidden">
           <div className="px-5 py-4 border-b border-[#042e38]/10">
             <h2 className="font-display text-lg text-[#042e38] uppercase">
-              Prix unitaires des matériaux &amp; main-d’œuvre
+              Prix unitaires des matériaux & main-d’œuvre
             </h2>
             <p className="text-xs text-[#6e695e]">
               Toute mise à jour recalibre instantanément les estimations budgétaires du back-office
@@ -82,6 +88,10 @@
                           <span className="text-xs font-semibold text-[#3d879b]">
                             ${mat.isPercent ? '%' : 'FCFA'}
                           </span>
+                          ${!mat.isPercent &&
+                          html`<span className="text-[11px] font-medium text-[#6e695e] whitespace-nowrap">
+                            (${formatUSD(mat.price)})
+                          </span>`}
                         </div>
                       </td>
                       <td className="py-3 px-4 text-xs text-[#6e695e]">${mat.note}</td>
@@ -145,9 +155,9 @@
                 </label>
                 <input
                   type="range"
-                  min="60"
-                  max="360"
-                  step="5"
+                  min=${cal.minSurface}
+                  max=${cal.maxSurface}
+                  step=${cal.step}
                   value=${sampleSurface}
                   onInput=${(e) => setSampleSurface(Number(e.target.value))}
                   className="w-full accent-[#3d879b]"
@@ -159,7 +169,7 @@
                     <div key=${z.id} className="flex items-center justify-between gap-2">
                       <span className="text-white/80 truncate">${z.name}</span>
                       <span className="font-display text-sm text-white whitespace-nowrap">
-                        ${formatFCFA(totalBaseEstimate * z.coeff)}
+                        <${DualPrice} amount=${totalBaseEstimate * z.coeff} light=${true} />
                       </span>
                     </div>
                   `

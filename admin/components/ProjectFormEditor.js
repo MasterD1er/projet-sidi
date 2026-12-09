@@ -5,25 +5,30 @@
   'use strict';
 
   const { useState, useRef } = global.React;
-  const { html, formatFCFA, ENGINEERS_ONIGC } = global.SIDICAM_ADMIN;
+  const {
+    html,
+    DualPrice,
+    formatUSD,
+    MODULE_NAMES,
+    FLEXPLAN_BOUNDS,
+    PACK_PRICING_DEFAULTS,
+    TYPOLOGIES,
+    BIOCLIMATIC_CHOICES,
+    NORMS_CHOICES,
+    CONSTRUCTIVE_SYSTEMS,
+    FOUNDATION_TYPES,
+    DELIVERABLE_LABELS,
+    ENGINEERS_ONIGC,
+  } = global.SIDICAM_ADMIN;
 
   const TABS = [
     { id: 1, label: '1. Général' },
     { id: 2, label: '2. Dimensions & Pièces' },
     { id: 3, label: '3. Bioclimatisme & Matériaux' },
     { id: 4, label: '4. Médias & Aperçus' },
-    { id: 5, label: '5. Livrables & ONIGC / ONAC' },
-    { id: 6, label: '6. Tarifs, DQE & FlexPlan' },
+    { id: 5, label: `5. Livrables · ${MODULE_NAMES.onigcValidation} & ${MODULE_NAMES.onacValidation}` },
+    { id: 6, label: `6. Tarifs, DQE & ${MODULE_NAMES.flexPlan}` },
   ];
-
-  const BIOCLIMATIC_CHOICES = [
-    { id: 'ventilation', label: 'Ventilation naturelle traversante' },
-    { id: 'debords', label: 'Débords solaires & brise-soleil' },
-    { id: 'eau', label: 'Récupération & stockage eau de pluie' },
-    { id: 'inertie', label: 'Inertie thermique / patio végétalisé' },
-  ];
-
-  const NORMS_CHOICES = ['Eurocodes 2 & 8', 'Eurocode 5', 'Normes CEMAC', 'ANOR', 'CCTG', 'DTU 20.1'];
 
   function cleanFileLabel(pathStr) {
     const base = String(pathStr || '').split('/').pop() || '';
@@ -358,10 +363,9 @@
                   onChange=${(e) => updateField('typology', e.target.value)}
                   className="w-full px-3 py-2 rounded border border-[#042e38]/25 text-sm bg-white"
                 >
-                  <option value="Plain-pied">Plain-pied</option>
-                  <option value="Duplex">Duplex</option>
-                  <option value="R+1 à R+3">R+1 à R+3</option>
-                  <option value="Économique">Économique</option>
+                  ${TYPOLOGIES.map(
+                    (tp) => html`<option key=${tp.id} value=${tp.adminValue}>${tp.adminValue}</option>`
+                  )}
                 </select>
               </div>
               <div>
@@ -543,10 +547,9 @@
                     onChange=${(e) => updateField('constructiveSystem', e.target.value)}
                     className="w-full px-3 py-2 rounded border border-[#042e38]/25 text-sm bg-white"
                   >
-                    <option value="BTC">BTC (Blocs de Terre Comprimée)</option>
-                    <option value="Parpaing / Béton armé">Parpaing / Béton armé</option>
-                    <option value="Pierre de taille">Pierre de taille &amp; maçonnerie locale</option>
-                    <option value="Bois / Bambou">Bois local &amp; Bambou</option>
+                    ${CONSTRUCTIVE_SYSTEMS.map(
+                      (cs) => html`<option key=${cs.value} value=${cs.value}>${cs.label}</option>`
+                    )}
                   </select>
                 </div>
 
@@ -557,11 +560,9 @@
                     onChange=${(e) => updateField('foundationType', e.target.value)}
                     className="w-full px-3 py-2 rounded border border-[#042e38]/25 text-sm bg-white"
                   >
-                    <option value="Semelles filantes & soubassement pierre">Semelles filantes &amp; soubassement pierre</option>
-                    <option value="Semelles isolées béton armé">Semelles isolées béton armé</option>
-                    <option value="Semelles filantes économiques">Semelles filantes économiques</option>
-                    <option value="Radier général (zone hydromorphe)">Radier général (zone hydromorphe)</option>
-                    <option value="Plots béton & soubassement pierre">Plots béton &amp; soubassement pierre</option>
+                    ${FOUNDATION_TYPES.map(
+                      (ft) => html`<option key=${ft} value=${ft}>${ft}</option>`
+                    )}
                   </select>
                 </div>
               </div>
@@ -578,7 +579,7 @@
                           onChange=${() => toggleArrayItem('bioclimaticOptions', opt.id)}
                           className="w-4 h-4 accent-[#3d879b]"
                         />
-                        <span>${opt.label}</span>
+                        <span>${opt.fr}</span>
                       </label>
                     `
                   )}
@@ -741,12 +742,10 @@
                   ${uploadStatus}
                 </div>`}
 
-                ${[
-                  { key: 'pdf', label: 'Plans d’architecture cotés (PDF)' },
-                  { key: 'dwg', label: 'Source CAO modifiable (DWG)' },
-                  { key: 'rsa', label: 'Note de calcul structure (RSA / PDF)' },
-                  { key: 'dqe', label: 'Devis Quantitatif & Estimatif (DQE Excel/PDF)' },
-                ].map(
+                ${Object.keys(DELIVERABLE_LABELS).map((key) => ({
+                  key,
+                  label: DELIVERABLE_LABELS[key],
+                })).map(
                   (item) => {
                     const currentVal = (form.deliverables && form.deliverables[item.key]) || '';
                     const isUploaded = currentVal.startsWith('/api/deliverables/');
@@ -796,12 +795,12 @@
 
               <div className="space-y-4">
                 <div className="text-xs font-bold uppercase text-[#3d879b] font-display">
-                  Certification ONIGC / ONAC &amp; Normes
+                  ${MODULE_NAMES.onigcValidation} · ${MODULE_NAMES.onacValidation} & Normes
                 </div>
 
                 <div>
                   <label className="block text-xs font-bold text-[#042e38] mb-1">
-                    Ingénieur ONIGC/Architecte ONAC validateur
+                    Ingénieur (${MODULE_NAMES.onigcValidation}) / Architecte (${MODULE_NAMES.onacValidation})
                   </label>
                   <select
                     value=${form.engineerId}
@@ -824,7 +823,7 @@
                       onChange=${(e) => updateField('onigcValidated', e.target.checked)}
                       className="w-4 h-4 accent-[#3d879b]"
                     />
-                    <span>Dossier visé et validé ONIGC / Normes CEMAC</span>
+                    <span>Dossier visé — ${MODULE_NAMES.onigcValidation} / Normes CEMAC</span>
                   </label>
 
                   <label className="flex items-center gap-2.5 text-sm font-semibold text-[#042e38] cursor-pointer">
@@ -834,7 +833,7 @@
                       onChange=${(e) => updateField('onacValidated', e.target.checked)}
                       className="w-4 h-4 accent-[#3d879b]"
                     />
-                    <span>Dossier visé et validé ONAC</span>
+                    <span>Dossier visé — ${MODULE_NAMES.onacValidation}</span>
                   </label>
                 </div>
 
@@ -874,7 +873,7 @@
                         <div className="font-display text-sm text-[#042e38]">CERTIFICAT SIDI-CAM · ${form.qrCodeId}</div>
                         <div className="text-[#333334] font-semibold mt-0.5">${form.name} (${form.id})</div>
                         <div className="text-[#6e695e] mt-0.5">${selectedEng.name} · ${selectedEng.reg}</div>
-                        <div className="text-[#3d879b] font-semibold mt-1">Vérifiable en Mairie &amp; Master Design SARL</div>
+                        <div className="text-[#3d879b] font-semibold mt-1">${MODULE_NAMES.municipalityVerifier} · Master Design SARL</div>
                       </div>
                     </div>
                   `}
@@ -888,7 +887,7 @@
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               <div className="space-y-4">
                 <div className="text-xs font-bold uppercase text-[#3d879b] font-display">
-                  Tarification du dossier (FCFA) &amp; Quantités DQE
+                  Tarification du dossier (FCFA) & Quantités DQE
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -896,21 +895,23 @@
                     <label className="block text-xs font-bold text-[#042e38] mb-1">Prix Pack Complet (FCFA)</label>
                     <input
                       type="number"
-                      step="5000"
+                      step=${PACK_PRICING_DEFAULTS.step}
                       value=${form.priceFullPack}
                       onInput=${(e) => updateField('priceFullPack', Number(e.target.value) || 0)}
                       className="w-full px-3 py-2 rounded border border-[#042e38]/25 text-sm font-display"
                     />
+                    <div className="text-[11px] text-[#6e695e] mt-1">${formatUSD(form.priceFullPack)}</div>
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-[#042e38] mb-1">Prix Note de calcul seule (FCFA)</label>
                     <input
                       type="number"
-                      step="5000"
+                      step=${PACK_PRICING_DEFAULTS.step}
                       value=${form.priceCalcOnly}
                       onInput=${(e) => updateField('priceCalcOnly', Number(e.target.value) || 0)}
                       className="w-full px-3 py-2 rounded border border-[#042e38]/25 text-sm font-display"
                     />
+                    <div className="text-[11px] text-[#6e695e] mt-1">${formatUSD(form.priceCalcOnly)}</div>
                   </div>
                 </div>
 
@@ -962,7 +963,7 @@
 
               <div>
                 <div className="text-xs font-bold uppercase text-[#3d879b] font-display mb-3">
-                  Activation &amp; tarifs FlexPlan (5 000 à 25 000 FCFA)
+                  Activation & tarifs ${MODULE_NAMES.flexPlan} (${FLEXPLAN_BOUNDS.min} à ${FLEXPLAN_BOUNDS.max} FCFA)
                 </div>
                 <div className="space-y-3">
                   ${Object.keys(form.flexOptions).map((key) => {
@@ -981,14 +982,14 @@
                         <div className="flex items-center gap-2">
                           <input
                             type="number"
-                            min="5000"
-                            max="25000"
-                            step="5000"
+                            min=${FLEXPLAN_BOUNDS.min}
+                            max=${FLEXPLAN_BOUNDS.max}
+                            step=${FLEXPLAN_BOUNDS.step}
                             value=${opt.price}
                             onInput=${(e) => updateFlexOption(key, 'price', Number(e.target.value) || 0)}
                             className="w-28 px-2.5 py-1.5 rounded border border-[#042e38]/25 bg-white text-sm font-display text-right"
                           />
-                          <span className="text-xs text-[#6e695e]">FCFA</span>
+                          <span className="text-xs text-[#6e695e] whitespace-nowrap">FCFA (${formatUSD(opt.price)})</span>
                         </div>
                       </div>
                     `;
@@ -1001,8 +1002,10 @@
 
         <!-- Bottom Action Bar -->
         <div className="px-6 py-4 bg-[#f4f6f8] border-t border-[#042e38]/15 flex flex-wrap items-center justify-between gap-3">
-          <div className="text-xs text-[#6e695e]">
-            Pack complet : <strong className="text-[#042e38]">${formatFCFA(form.priceFullPack)}</strong> · Note seule : <strong className="text-[#042e38]">${formatFCFA(form.priceCalcOnly)}</strong>
+          <div className="text-xs text-[#6e695e] flex flex-wrap items-center gap-2">
+            <span>Pack complet : <${DualPrice} amount=${form.priceFullPack} /></span>
+            <span>·</span>
+            <span>Note seule : <${DualPrice} amount=${form.priceCalcOnly} /></span>
           </div>
 
           <div className="flex flex-wrap gap-2.5">

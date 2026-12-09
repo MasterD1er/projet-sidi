@@ -34,7 +34,7 @@
         <div class="topbar-meta">
           <span data-i18n="brand.by">Porté par Master Design SARL · Yaoundé, Cameroun</span>
           <span>·</span>
-          <span>ONIGC / CEMAC &amp; Eurocodes</span>
+          <span>validation ONIGC · validation ONAC · Vérificateur Mairie</span>
         </div>
         <div class="lang-switch" role="group" aria-label="Language switcher">
           <button type="button" class="lang-btn is-active" data-lang="fr">FR</button>
@@ -66,7 +66,7 @@
       </nav>
 
       <div class="header-actions">
-        <button type="button" class="btn btn-outline btn-sm" id="openTrackOrderBtn" style="padding:7px 12px;font-size:0.8rem;">
+        <button type="button" class="btn btn-outline btn-sm" id="openTrackOrderBtn" data-i18n="nav.track" style="padding:7px 12px;font-size:0.8rem;">
           Suivre ma commande
         </button>
 
@@ -123,7 +123,7 @@
               <div class="hero-stat-label" data-i18n="hero.stat.savings">Surcoûts évités via DQE</div>
             </div>
             <div>
-              <div class="hero-stat-val">45 000 FCFA</div>
+              <div class="hero-stat-val" id="heroMinPrice">45 000 FCFA</div>
               <div class="hero-stat-label" data-i18n="hero.stat.from">Dossier complet dès</div>
             </div>
           </div>
@@ -157,9 +157,9 @@
 
           <div class="hero-material-strip">
             <div class="material-chip">BTC</div>
-            <div class="material-chip">Pierre locale</div>
-            <div class="material-chip">Bois local</div>
-            <div class="material-chip">Bambou</div>
+            <div class="material-chip" data-i18n="hero.mat.stone">Pierre locale</div>
+            <div class="material-chip" data-i18n="hero.mat.wood">Bois local</div>
+            <div class="material-chip" data-i18n="hero.mat.bamboo">Bambou</div>
           </div>
         </aside>
       </div>
@@ -444,7 +444,7 @@
         <div class="pro-grid">
           <article class="pro-card">
             <h3 data-i18n="pro.tier1.name">Pack Artisan &amp; Chantier</h3>
-            <div class="pro-price" data-i18n="pro.tier1.price">35 000 FCFA/mois</div>
+            <div class="pro-price" data-pro-tier="artisan" data-i18n="pro.tier1.price">35 000 FCFA/mois</div>
             <p class="pro-desc" data-i18n="pro.tier1.desc">Idéal pour chefs de chantier, PME BTP et auto-constructeurs encadrés.</p>
             <ul class="pro-features">
               <li data-i18n="pro.tier1.f1">Accès aux fiches d’exécution BTC &amp; béton armé</li>
@@ -456,19 +456,19 @@
 
           <article class="pro-card pro-card--featured">
             <h3 data-i18n="pro.tier2.name">Pack Promoteur &amp; Immobilier</h3>
-            <div class="pro-price" data-i18n="pro.tier2.price">120 000 FCFA/mois</div>
+            <div class="pro-price" data-pro-tier="promoteur" data-i18n="pro.tier2.price">120 000 FCFA/mois</div>
             <p class="pro-desc" data-i18n="pro.tier2.desc">Conçu pour promoteurs locatifs, lotisseurs et diaspora multi-projets.</p>
             <ul class="pro-features">
               <li data-i18n="pro.tier2.f1">3 dossiers complets R+1 à R+3 / trimestre</li>
               <li data-i18n="pro.tier2.f2">Adaptations FlexPlan prioritaires sous 48h</li>
-              <li data-i18n="pro.tier2.f3">Vérification conformité ONIGC / permis de bâtir</li>
+              <li data-i18n="pro.tier2.f3">validation ONIGC &amp; validation ONAC / Vérificateur Mairie</li>
             </ul>
             <button type="button" class="btn btn-primary pro-cta-btn" data-i18n="pro.btn.contact">Demander une démo B2B</button>
           </article>
 
           <article class="pro-card">
             <h3 data-i18n="pro.tier3.name">Partenariat Collectivités &amp; B2B</h3>
-            <div class="pro-price" data-i18n="pro.tier3.price">Sur devis FCFA</div>
+            <div class="pro-price" data-pro-tier="collectivites" data-i18n="pro.tier3.price">Sur devis FCFA</div>
             <p class="pro-desc" data-i18n="pro.tier3.desc">Mairies, programmes d’habitat social, ONG et aménageurs urbains.</p>
             <ul class="pro-features">
               <li data-i18n="pro.tier3.f1">Bibliothèque de plans-types communaux bioclimatiques</li>
@@ -501,7 +501,7 @@
       </div>
 
       <div class="footer-bottom">
-        <span data-i18n="footer.standards">Référentiels : ONIGC · Normes CEMAC · Eurocodes · Matériaux Locaux</span>
+        <span data-i18n="footer.standards">Référentiels : validation ONIGC · validation ONAC · Vérificateur Mairie · Normes CEMAC · Eurocodes</span>
         <span>© 2026 Master Design SARL — SIDI-CAM</span>
       </div>
     </div>
@@ -601,7 +601,9 @@
   <!-- Toast -->
   <div class="toast-notice" id="toastNotice" role="status" aria-live="polite"></div>
 
-  <!-- Modular Classic Scripts (work both via file:// and HTTP) -->
+  <!-- Centralized Config & Data + Modular Classic Scripts -->
+  <script defer src="src/config/pricing.js"></script>
+  <script defer src="src/data/plansData.js"></script>
   <script defer src="js/i18n.js"></script>
   <script defer src="js/data.js"></script>
   <script defer src="js/cart.js"></script>
