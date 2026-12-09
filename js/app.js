@@ -103,8 +103,9 @@
           n <= stepIndex ? '#042e38' : '#6e695e'
         };`;
 
+      const hasReadyDownloads = Array.isArray(o.deliverables) && o.deliverables.some((d) => d.downloadUrl);
       const deliverablesHtml =
-        o.status === 'Livré'
+        o.status === 'Livré' || hasReadyDownloads
           ? `<div style="margin-top:14px;padding-top:12px;border-top:1px solid rgba(4,46,56,0.12);">
               <div style="font-size:0.78rem;font-weight:700;text-transform:uppercase;color:#042e38;margin-bottom:8px;">Téléchargement sécurisé du dossier (liens valables 30 min)</div>
               ${
@@ -145,7 +146,7 @@
           <div style="margin-top:12px;font-size:0.82rem;color:#333334;display:grid;gap:4px;">
             <div><strong>Ingénieur référent :</strong> ${escTrack(o.engineer)}</div>
             <div><strong>Paiement :</strong> ${escTrack(o.payment)} · <strong>Statut actuel :</strong> <span style="color:#3d879b;font-weight:700;">${escTrack(o.status)}</span></div>
-            ${o.qrCodeId ? `<div><strong>${escTrack(MODULE_NAMES.municipalityVerifier)} (QR) :</strong> ${escTrack(o.qrCodeId)}</div>` : ''}
+            ${o.qrCodeId ? `<div><strong>${escTrack(MODULE_NAMES.municipalityVerifier)} (QR) :</strong> ${escTrack(o.qrCodeId)} — <a href="verify.html?order=${encodeURIComponent(o.id)}" target="_blank" rel="noopener noreferrer" style="color:#3d879b;font-weight:700;">Ouvrir le certificat Mairie ↗</a></div>` : ''}
             ${o.flexOptions && o.flexOptions.length > 0 ? `<div><strong>Options FlexPlan :</strong> ${escTrack(o.flexOptions.join(', '))}</div>` : ''}
           </div>
           ${deliverablesHtml}

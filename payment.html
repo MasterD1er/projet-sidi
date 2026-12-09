@@ -213,6 +213,42 @@
                 <div class="pay-total-val">${renderDualPriceHtml(payment.amount, { variant: 'stacked' })}</div>
               </div>
 
+              ${(() => {
+                const readyOrders = (payment.orders || []).filter(
+                  (o) => Array.isArray(o.deliverables) && o.deliverables.some((d) => d.downloadUrl)
+                );
+                if (readyOrders.length === 0) return '';
+                return `
+                  <div class="sandbox-box no-print" style="margin-top:6px;">
+                    <div style="font-size:0.76rem;font-weight:700;text-transform:uppercase;color:var(--md-anthracite-blue);margin-bottom:8px;">
+                      Téléchargement sécurisé immédiat de vos livrables techniques (liens valables 30 min)
+                    </div>
+                    ${readyOrders
+                      .map(
+                        (o) => `
+                          <div style="margin-bottom:8px;">
+                            <div style="font-size:0.8rem;font-weight:700;color:var(--md-dark-cyan);margin-bottom:5px;">
+                              ${esc(o.planName)} (${esc(o.id)})
+                            </div>
+                            ${o.deliverables
+                              .filter((d) => d.downloadUrl)
+                              .map(
+                                (d) => `
+                                  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 10px;background:#ffffff;border:1px solid rgba(4,46,56,0.14);border-radius:6px;margin-bottom:5px;font-size:0.82rem;">
+                                    <span>✓ ${esc(d.label)}</span>
+                                    <a href="${esc(d.downloadUrl)}" class="btn btn-primary btn-sm" style="padding:5px 11px;font-size:0.75rem;">Télécharger</a>
+                                  </div>
+                                `
+                              )
+                              .join('')}
+                          </div>
+                        `
+                      )
+                      .join('')}
+                  </div>
+                `;
+              })()}
+
               <p style="font-size:0.8rem;color:var(--md-warm-anthracite);line-height:1.55;margin:10px 0 0;">
                 Conservez votre référence commande (<strong>${esc(primaryOrderRef)}</strong>) pour suivre la livraison numérique de votre dossier (PDF, DWG, Note de calcul validation ONIGC / validation ONAC &amp; DQE) sous 48h–72h ouvrées.
               </p>

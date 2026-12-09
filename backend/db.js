@@ -665,7 +665,15 @@ function getPaymentById(id) {
   payment.orders = payment.orderIds
     .map((oid) => db.prepare('SELECT * FROM orders WHERE id = ?').get(oid))
     .filter(Boolean)
-    .map(rowToOrder);
+    .map((oRow) => {
+      const order = rowToOrder(oRow);
+      if (payment.status === 'paid') {
+        const proj = order.planId ? getProjectById(order.planId) : null;
+        order.qrCodeId = proj ? proj.qrCodeId : '';
+        order.deliverables = buildSignedDeliverablesForOrder(order, proj);
+      }
+      return order;
+    });
   return payment;
 }
 
@@ -928,6 +936,39 @@ function normalizeDigits(str) {
   return String(str || '').replace(/\D+/g, '');
 }
 
+function buildSignedDeliverablesForOrder(order, proj) {
+  const deliverableLinks = [];
+  if (!order || !proj || !proj.deliverables) return deliverableLinks;
+  const hasFlexPending = Array.isArray(order.flexOptions) && order.flexOptions.length > 0;
+  const canDownload =
+    order.status === 'Livré' || (order.status === 'Payé' && !hasFlexPending);
+  if (!canDownload) return deliverableLinks;
+
+  Object.keys(DELIVERABLE_LABELS).forEach((k) => {
+    const val = proj.deliverables[k];
+    if (!val) return;
+    if (String(val).startsWith('/api/deliverables/')) {
+      const fname = decodeURIComponent(val.split('/').pop());
+      deliverableLinks.push({
+        key: k,
+        label: DELIVERABLE_LABELS[k],
+        filename: fname,
+        downloadUrl: auth.signDeliverableUrl(fname, order.id, 1800),
+        ready: true,
+      });
+    } else {
+      deliverableLinks.push({
+        key: k,
+        label: DELIVERABLE_LABELS[k],
+        filename: String(val),
+        downloadUrl: null,
+        ready: false,
+      });
+    }
+  });
+  return deliverableLinks;
+}
+
 function trackClientOrder(orderId, contact) {
   const cleanId = String(orderId || '').trim().toUpperCase();
   const cleanContact = String(contact || '').trim();
@@ -952,32 +993,7 @@ function trackClientOrder(orderId, contact) {
 
   const order = rowToOrder(row);
   const proj = getProjectById(order.planId);
-  const deliverableLinks = [];
-
-  if (order.status === 'Livré' && proj && proj.deliverables) {
-    Object.keys(DELIVERABLE_LABELS).forEach((k) => {
-      const val = proj.deliverables[k];
-      if (!val) return;
-      if (String(val).startsWith('/api/deliverables/')) {
-        const fname = decodeURIComponent(val.split('/').pop());
-        deliverableLinks.push({
-          key: k,
-          label: DELIVERABLE_LABELS[k],
-          filename: fname,
-          downloadUrl: auth.signDeliverableUrl(fname, order.id, 1800),
-          ready: true,
-        });
-      } else {
-        deliverableLinks.push({
-          key: k,
-          label: DELIVERABLE_LABELS[k],
-          filename: String(val),
-          downloadUrl: null,
-          ready: false,
-        });
-      }
-    });
-  }
+  const deliverableLinks = buildSignedDeliverablesForOrder(order, proj);
 
   return {
     id: order.id,
