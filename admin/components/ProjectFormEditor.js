@@ -867,13 +867,21 @@
 
                   ${showQrPreview &&
                   html`
-                    <div className="mt-3 p-4 rounded-md bg-[#f4f6f8] border border-[#3d879b] flex items-center gap-4">
-                      <${QrCodeSvg} code=${form.qrCodeId || form.id} size=${84} />
+                    <div className="mt-3 p-4 rounded-md bg-[#f4f6f8] border border-[#3d879b] flex flex-wrap items-center gap-4">
+                      <${QrCodeSvg} code=${form.qrCodeId || form.id} size=${96} />
                       <div className="text-xs">
                         <div className="font-display text-sm text-[#042e38]">CERTIFICAT SIDI-CAM · ${form.qrCodeId}</div>
                         <div className="text-[#333334] font-semibold mt-0.5">${form.name} (${form.id})</div>
                         <div className="text-[#6e695e] mt-0.5">${selectedEng.name} · ${selectedEng.reg}</div>
                         <div className="text-[#3d879b] font-semibold mt-1">${MODULE_NAMES.municipalityVerifier} · Master Design SARL</div>
+                        <a
+                          href=${`verify.html?qr=${encodeURIComponent(form.qrCodeId || form.id)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-block mt-2 px-2.5 py-1 rounded bg-[#042e38] text-white text-[11px] font-semibold hover:bg-[#3d879b]"
+                        >
+                          Ouvrir la fiche ${MODULE_NAMES.municipalityVerifier} ↗
+                        </a>
                       </div>
                     </div>
                   `}

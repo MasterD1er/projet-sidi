@@ -1,0 +1,970 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vérificateur Mairie — SIDI-CAM · Master Design SARL</title>
+  <meta name="description" content="Portail public Vérificateur Mairie de SIDI-CAM (Master Design SARL) : authentification par QR Code des dossiers techniques validation ONIGC et validation ONAC." />
+  <link rel="icon" type="image/png" href="public/logo-master-design.png" />
+  <link rel="apple-touch-icon" href="public/logo-master-design.png" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Oswald:wght@500;600;700&family=Saira+Stencil+One&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="styles/tokens.css" />
+  <link rel="stylesheet" href="styles/main.css" />
+  <style>
+    body {
+      background: var(--md-bg-page);
+      color: var(--md-surface-dark);
+    }
+
+    .verify-header {
+      background: var(--md-anthracite-blue);
+      color: var(--md-white);
+      border-bottom: 4px solid var(--md-dark-cyan);
+    }
+    .verify-header-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 16px 0;
+    }
+    .verify-brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      text-decoration: none;
+      color: var(--md-white);
+    }
+    .verify-brand-title {
+      font-family: var(--font-display);
+      font-size: 1.3rem;
+      letter-spacing: 0.05em;
+      line-height: 1.1;
+    }
+    .verify-brand-title span {
+      color: var(--md-dark-cyan);
+    }
+    .verify-brand-sub {
+      font-size: 0.78rem;
+      opacity: 0.82;
+      margin-top: 3px;
+    }
+    .verify-nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    .verify-nav-link {
+      color: var(--md-white);
+      text-decoration: none;
+      font-size: 0.84rem;
+      font-weight: 600;
+      padding: 7px 14px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .verify-nav-link:hover {
+      background: var(--md-dark-cyan);
+      border-color: var(--md-dark-cyan);
+    }
+
+    .verify-shell {
+      max-width: 960px;
+      margin: 28px auto 56px;
+      padding: 0 18px;
+    }
+
+    .search-card {
+      background: var(--md-white);
+      border: 1px solid rgba(4, 46, 56, 0.16);
+      border-radius: 10px;
+      padding: 22px 24px;
+      box-shadow: 0 10px 28px rgba(4, 46, 56, 0.08);
+      margin-bottom: 24px;
+    }
+    .search-eyebrow {
+      font-family: var(--font-display);
+      font-size: 0.76rem;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: var(--md-dark-cyan);
+    }
+    .search-title {
+      font-family: var(--font-display);
+      font-size: 1.55rem;
+      color: var(--md-anthracite-blue);
+      text-transform: uppercase;
+      margin: 4px 0 6px;
+    }
+    .search-desc {
+      font-size: 0.88rem;
+      color: var(--md-warm-anthracite);
+      margin: 0 0 16px;
+      line-height: 1.5;
+    }
+    .search-form {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .search-input {
+      flex: 1 1 280px;
+      padding: 11px 14px;
+      border: 1.5px solid rgba(4, 46, 56, 0.25);
+      border-radius: 7px;
+      font-size: 0.94rem;
+      font-family: var(--font-body);
+      color: var(--md-anthracite-blue);
+      background: var(--md-white);
+    }
+    .search-input:focus {
+      outline: none;
+      border-color: var(--md-dark-cyan);
+      box-shadow: 0 0 0 3px rgba(61, 135, 155, 0.16);
+    }
+    .quick-samples {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-top: 12px;
+      font-size: 0.78rem;
+      color: var(--md-warm-anthracite);
+    }
+    .sample-chip {
+      background: var(--md-bg-page);
+      color: var(--md-anthracite-blue);
+      border: 1px solid rgba(4, 46, 56, 0.2);
+      border-radius: 999px;
+      padding: 4px 11px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .sample-chip:hover {
+      background: var(--md-anthracite-blue);
+      color: var(--md-white);
+      border-color: var(--md-anthracite-blue);
+    }
+
+    /* Certificate Sheet */
+    .cert-sheet {
+      background: var(--md-white);
+      border: 1px solid rgba(4, 46, 56, 0.2);
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 14px 36px rgba(4, 46, 56, 0.1);
+    }
+    .cert-head {
+      background: var(--md-anthracite-blue);
+      color: var(--md-white);
+      padding: 22px 26px;
+      border-bottom: 4px solid var(--md-dark-cyan);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .cert-head-left {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .cert-title {
+      font-family: var(--font-display);
+      font-size: 1.38rem;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      line-height: 1.15;
+    }
+    .cert-sub {
+      font-size: 0.8rem;
+      opacity: 0.84;
+      margin-top: 3px;
+    }
+    .cert-stamp {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 16px;
+      border-radius: 6px;
+      font-family: var(--font-display);
+      font-size: 0.9rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      border: 1.5px solid var(--md-white);
+    }
+    .cert-stamp--certified {
+      background: var(--md-dark-cyan);
+      color: var(--md-white);
+    }
+    .cert-stamp--pending {
+      background: var(--md-warm-anthracite);
+      color: var(--md-white);
+    }
+
+    .cert-body {
+      padding: 24px 26px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .cert-top-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 210px;
+      gap: 22px;
+      align-items: start;
+    }
+    @media (max-width: 720px) {
+      .cert-top-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .cert-qr-panel {
+      background: var(--md-white);
+      border: 1.5px solid rgba(4, 46, 56, 0.22);
+      border-radius: 8px;
+      padding: 12px;
+      text-align: center;
+    }
+    .cert-qr-frame {
+      display: inline-flex;
+      padding: 4px;
+      background: var(--md-white);
+      border: 1px solid rgba(4, 46, 56, 0.14);
+      border-radius: 6px;
+    }
+    .cert-qr-code-id {
+      font-family: var(--font-display);
+      font-size: 0.92rem;
+      color: var(--md-anthracite-blue);
+      margin-top: 8px;
+      letter-spacing: 0.04em;
+    }
+    .cert-qr-caption {
+      font-size: 0.72rem;
+      color: var(--md-warm-anthracite);
+      margin-top: 4px;
+      line-height: 1.35;
+    }
+
+    .cert-dossier-kicker {
+      font-family: var(--font-display);
+      font-size: 0.78rem;
+      letter-spacing: 0.08em;
+      color: var(--md-dark-cyan);
+      text-transform: uppercase;
+    }
+    .cert-dossier-name {
+      font-family: var(--font-display);
+      font-size: 1.65rem;
+      color: var(--md-anthracite-blue);
+      margin: 4px 0 8px;
+      line-height: 1.15;
+    }
+    .cert-meta-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 10px;
+      background: var(--md-bg-page);
+      border: 1px solid rgba(4, 46, 56, 0.12);
+      border-radius: 7px;
+      padding: 12px 14px;
+      margin-top: 12px;
+      font-size: 0.82rem;
+    }
+    .cert-meta-label {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      font-weight: 700;
+      color: var(--md-warm-anthracite);
+      letter-spacing: 0.04em;
+    }
+    .cert-meta-val {
+      font-weight: 700;
+      color: var(--md-anthracite-blue);
+      margin-top: 2px;
+      word-break: break-word;
+    }
+
+    .cert-section-title {
+      font-family: var(--font-display);
+      font-size: 0.92rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--md-anthracite-blue);
+      border-bottom: 1.5px solid rgba(4, 46, 56, 0.14);
+      padding-bottom: 6px;
+      margin: 0 0 12px;
+    }
+
+    .validation-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+    }
+    .validation-box {
+      border-radius: 7px;
+      padding: 12px 14px;
+      border: 1.5px solid rgba(4, 46, 56, 0.16);
+      background: var(--md-bg-page);
+    }
+    .validation-box--active {
+      background: rgba(61, 135, 155, 0.1);
+      border-color: var(--md-dark-cyan);
+    }
+    .validation-box-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-family: var(--font-display);
+      font-size: 0.95rem;
+      color: var(--md-anthracite-blue);
+    }
+    .validation-pill {
+      font-family: var(--font-body);
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+    .validation-pill--ok {
+      background: var(--md-anthracite-blue);
+      color: var(--md-white);
+    }
+    .validation-pill--wait {
+      background: rgba(147, 149, 152, 0.25);
+      color: var(--md-surface-dark);
+    }
+
+    .signatory-card {
+      margin-top: 12px;
+      padding: 14px 16px;
+      border-radius: 7px;
+      border-left: 4px solid var(--md-dark-cyan);
+      background: var(--md-bg-page);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .norms-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .norm-tag {
+      background: var(--md-white);
+      border: 1px solid rgba(4, 46, 56, 0.2);
+      color: var(--md-anthracite-blue);
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 4px;
+    }
+
+    .specs-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px;
+    }
+    .spec-item {
+      border: 1px solid rgba(4, 46, 56, 0.12);
+      border-radius: 6px;
+      padding: 10px 12px;
+      background: var(--md-white);
+    }
+
+    .order-box {
+      border: 1.5px solid var(--md-dark-cyan);
+      border-radius: 8px;
+      background: rgba(61, 135, 155, 0.08);
+      padding: 14px 16px;
+    }
+
+    .deliverables-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .deliv-pill {
+      background: var(--md-bg-page);
+      border: 1px solid rgba(4, 46, 56, 0.18);
+      border-radius: 5px;
+      padding: 5px 10px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--md-anthracite-blue);
+    }
+
+    .cert-footer {
+      border-top: 1.5px dashed rgba(4, 46, 56, 0.22);
+      padding-top: 14px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 230px;
+      gap: 18px;
+      align-items: end;
+      font-size: 0.76rem;
+      color: var(--md-warm-anthracite);
+    }
+    @media (max-width: 720px) {
+      .cert-footer {
+        grid-template-columns: 1fr;
+      }
+    }
+    .mairie-visa-box {
+      border: 1px dashed rgba(4, 46, 56, 0.35);
+      border-radius: 6px;
+      padding: 10px 12px;
+      min-height: 76px;
+      background: var(--md-bg-page);
+    }
+    .mairie-visa-title {
+      font-family: var(--font-display);
+      font-size: 0.72rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--md-anthracite-blue);
+    }
+
+    .cert-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding-top: 14px;
+      border-top: 1px solid rgba(4, 46, 56, 0.12);
+    }
+
+    .state-card {
+      background: var(--md-white);
+      border: 1px solid rgba(4, 46, 56, 0.16);
+      border-radius: 10px;
+      padding: 32px 24px;
+      text-align: center;
+      box-shadow: 0 10px 28px rgba(4, 46, 56, 0.06);
+    }
+
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 12mm;
+      }
+      body {
+        background: #ffffff !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .verify-shell {
+        max-width: 100%;
+        margin: 0;
+        padding: 0;
+      }
+      .cert-sheet {
+        box-shadow: none;
+        border: 1.5px solid #042e38;
+        border-radius: 4px;
+      }
+      .cert-body {
+        padding: 16px 18px;
+        gap: 14px;
+      }
+      .cert-head {
+        padding: 14px 18px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="verify-header no-print">
+    <div class="container verify-header-inner">
+      <a href="index.html" class="verify-brand">
+        <div class="md-logo-slot" style="width:46px;height:46px;" title="Master Design SARL — Design your future">
+          <img src="public/logo-master-design-3d.jpg" alt="Master Design SARL" class="md-logo-img" />
+        </div>
+        <div>
+          <div class="verify-brand-title">SIDI-CAM · <span>Vérificateur Mairie</span></div>
+          <div class="verify-brand-sub">Portail public d’authentification · validation ONIGC &amp; validation ONAC</div>
+        </div>
+      </a>
+      <nav class="verify-nav-links" aria-label="Navigation Vérificateur Mairie">
+        <a href="index.html#catalogue" class="verify-nav-link">Catalogue SIDI-CAM</a>
+        <a href="admin.html" class="verify-nav-link">Espace Back-Office</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="verify-shell">
+    <!-- Search Bar (hidden on print) -->
+    <section class="search-card no-print" aria-label="Contrôle d'authenticité Mairie">
+      <div class="search-eyebrow">PERMIS DE BÂTIR · CONTRÔLE MUNICIPAL INSTANTANÉ</div>
+      <h1 class="search-title">Vérificateur Mairie · Contrôle QR Code</h1>
+      <p class="search-desc">
+        Saisissez le code figurant sur le dossier papier présenté au guichet (ex. Mairie de Yaoundé 5e) ou scannez directement le QR Code du certificat : Code QR (<code>SIDI-QR-...</code>), référence modèle (<code>MD-...</code>) ou référence commande (<code>CMD-...</code>).
+      </p>
+
+      <form class="search-form" id="verifyForm">
+        <input
+          type="text"
+          id="verifyCodeInput"
+          class="search-input"
+          placeholder="Ex : SIDI-QR-2026-0115, MD-BTC-115 ou CMD-2026-841"
+          autocomplete="off"
+          required
+        />
+        <button type="submit" class="btn btn-primary" id="verifySubmitBtn">
+          Vérifier l’authenticité
+        </button>
+      </form>
+
+      <div class="quick-samples">
+        <span>Tests rapides démo :</span>
+        <button type="button" class="sample-chip" data-sample-qr="SIDI-QR-2026-0115">SIDI-QR-2026-0115 (Villa BTC)</button>
+        <button type="button" class="sample-chip" data-sample-qr="MD-IMM-360">MD-IMM-360 (R+2 ONIGC + ONAC)</button>
+        <button type="button" class="sample-chip" data-sample-order="CMD-2026-841">CMD-2026-841 (Dossier client + FlexPlan)</button>
+      </div>
+    </section>
+
+    <!-- Dynamic Certificate Container -->
+    <div id="verifyResultRoot" aria-live="polite"></div>
+  </main>
+
+  <script src="src/config/pricing.js"></script>
+  <script src="src/utils/qrcode.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      const pricing = window.SIDICAM_PRICING;
+      const qrLib = window.SIDICAM_QR;
+      const { renderDualPriceHtml, MODULE_NAMES } = pricing;
+
+      const root = document.getElementById('verifyResultRoot');
+      const form = document.getElementById('verifyForm');
+      const input = document.getElementById('verifyCodeInput');
+      const submitBtn = document.getElementById('verifySubmitBtn');
+
+      function esc(str) {
+        return String(str == null ? '' : str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function formatDateTimeFr(iso) {
+        try {
+          return new Date(iso).toLocaleString('fr-FR', {
+            dateStyle: 'medium',
+            timeStyle: 'short',
+          });
+        } catch (_) {
+          return String(iso || '');
+        }
+      }
+
+      function renderIdleState() {
+        root.innerHTML = `
+          <div class="state-card">
+            <div style="font-family:var(--font-display);font-size:1.15rem;color:var(--md-anthracite-blue);text-transform:uppercase;">
+              Prêt pour le contrôle municipal
+            </div>
+            <p style="font-size:0.88rem;color:var(--md-warm-anthracite);max-width:560px;margin:10px auto 0;line-height:1.55;">
+              Scannez le QR Code présent sur la page de garde d’un dossier technique <strong>${esc(MODULE_NAMES.platform)}</strong> ou saisissez sa référence ci-dessus pour consulter immédiatement les visas <strong>${esc(MODULE_NAMES.onigcValidation)}</strong> et <strong>${esc(MODULE_NAMES.onacValidation)}</strong>.
+            </p>
+          </div>
+        `;
+      }
+
+      function renderLoadingState(queryLabel) {
+        root.innerHTML = `
+          <div class="state-card">
+            <div style="font-family:var(--font-display);font-size:1.1rem;color:var(--md-anthracite-blue);text-transform:uppercase;">
+              Interrogation du registre officiel ${esc(MODULE_NAMES.platform)}...
+            </div>
+            <p style="font-size:0.84rem;color:var(--md-warm-anthracite);margin-top:6px;">
+              Vérification en cours pour <strong>${esc(queryLabel)}</strong>
+            </p>
+          </div>
+        `;
+      }
+
+      function renderNotFoundState(queryLabel, message) {
+        root.innerHTML = `
+          <div class="state-card" style="border-color:var(--md-warm-anthracite);">
+            <div style="display:inline-block;padding:5px 14px;border-radius:999px;background:var(--md-anthracite-blue);color:#ffffff;font-family:var(--font-display);font-size:0.82rem;letter-spacing:0.06em;">
+              ✕ RÉFÉRENCE NON RECONNUE
+            </div>
+            <h2 style="font-family:var(--font-display);font-size:1.35rem;color:var(--md-anthracite-blue);margin:14px 0 8px;text-transform:uppercase;">
+              Dossier introuvable dans le registre
+            </h2>
+            <p style="font-size:0.88rem;color:var(--md-surface-dark);max-width:540px;margin:0 auto;line-height:1.55;">
+              ${esc(message || 'Aucun certificat officiel ne correspond à la référence')} <strong>${esc(queryLabel)}</strong>.
+              Vérifiez l’orthographe du code ou contactez <strong>Master Design SARL (Yaoundé)</strong> en cas de doute sur l’authenticité d’un dossier papier.
+            </p>
+          </div>
+        `;
+      }
+
+      function renderCertificate(data, autoPrint) {
+        const proj = data.project;
+        const val = data.validations;
+        const eng = val.engineer;
+        const order = data.order;
+        const isCertified = data.status === 'CERTIFIED';
+        const canonicalUrl = qrLib.buildVerifyUrl(data.qrCodeId, window.location.origin, order ? order.id : '');
+        const qrSvg = qrLib.renderQrSvgString(canonicalUrl, {
+          size: 168,
+          darkColor: '#042e38',
+          lightColor: '#ffffff',
+          ariaLabel: `QR Code ${data.qrCodeId}`,
+        });
+
+        const orderHtml = order
+          ? `
+            <div class="order-box">
+              <div class="cert-section-title" style="margin-bottom:8px;border-bottom-color:rgba(61,135,155,0.3);">
+                Rattachement Maître d’Ouvrage &amp; Commande (${esc(order.id)})
+              </div>
+              <div class="specs-grid">
+                <div class="spec-item">
+                  <div class="cert-meta-label">Maître d’ouvrage / Demandeur</div>
+                  <div class="cert-meta-val">${esc(order.client)}</div>
+                </div>
+                <div class="spec-item">
+                  <div class="cert-meta-label">Localisation chantier</div>
+                  <div class="cert-meta-val">${esc(order.city || 'Cameroun')}</div>
+                </div>
+                <div class="spec-item">
+                  <div class="cert-meta-label">Date dossier</div>
+                  <div class="cert-meta-val">${esc(order.date)}</div>
+                </div>
+                <div class="spec-item">
+                  <div class="cert-meta-label">Statut commande</div>
+                  <div class="cert-meta-val">${esc(order.status)}</div>
+                </div>
+              </div>
+              ${
+                Array.isArray(order.flexOptions) && order.flexOptions.length > 0
+                  ? `
+                    <div style="margin-top:10px;font-size:0.78rem;color:var(--md-anthracite-blue);">
+                      <strong>Options ${esc(MODULE_NAMES.flexPlan)} intégrées :</strong>
+                      <div class="deliverables-pills" style="margin-top:6px;">
+                        ${order.flexOptions.map((opt) => `<span class="deliv-pill">+ ${esc(opt)}</span>`).join('')}
+                      </div>
+                    </div>
+                  `
+                  : ''
+              }
+            </div>
+          `
+          : '';
+
+        const delivHtml =
+          Array.isArray(proj.deliverablesSummary) && proj.deliverablesSummary.length > 0
+            ? `
+              <div class="deliverables-pills">
+                ${proj.deliverablesSummary
+                  .map((d) => `<span class="deliv-pill">✓ ${esc(d.label)}</span>`)
+                  .join('')}
+              </div>
+            `
+            : `<p style="font-size:0.8rem;color:var(--md-warm-anthracite);margin:6px 0 0;">Dossier technique standard SIDI-CAM.</p>`;
+
+        root.innerHTML = `
+          <article class="cert-sheet" id="certificateSheet">
+            <div class="cert-head">
+              <div class="cert-head-left">
+                <div class="md-logo-slot md-logo-slot--dark" style="width:54px;height:54px;">
+                  <img src="public/logo-master-design-3d.jpg" alt="Master Design SARL" class="md-logo-img" />
+                </div>
+                <div>
+                  <div class="cert-title">Certificat d’Authenticité · ${esc(MODULE_NAMES.platform)}</div>
+                  <div class="cert-sub">${esc(MODULE_NAMES.municipalityVerifier)} · Master Design SARL (Yaoundé, Cameroun — Design your future)</div>
+                </div>
+              </div>
+              <div class="cert-stamp ${isCertified ? 'cert-stamp--certified' : 'cert-stamp--pending'}">
+                ${isCertified ? '✓ Certificat Authentique' : '⏳ En attente de visa'}
+              </div>
+            </div>
+
+            <div class="cert-body">
+              <!-- Top identity + Real ISO QR Code -->
+              <div class="cert-top-grid">
+                <div>
+                  <div class="cert-dossier-kicker">DOSSIER TECHNIQUE ENREGISTRÉ AU REGISTRE OFFICIEL</div>
+                  <h2 class="cert-dossier-name">${esc(proj.name)}</h2>
+                  <div style="font-size:0.86rem;color:var(--md-warm-anthracite);">
+                    Modèle <strong>${esc(proj.id)}</strong> · ${esc(proj.typology)} · ${esc(proj.style || 'Architecture bioclimatique')}
+                    ${proj.status !== 'publie' ? ' · <strong>(Brouillon interne)</strong>' : ''}
+                  </div>
+
+                  <div class="cert-meta-strip">
+                    <div>
+                      <div class="cert-meta-label">Code Certificat QR</div>
+                      <div class="cert-meta-val">${esc(data.qrCodeId)}</div>
+                    </div>
+                    <div>
+                      <div class="cert-meta-label">Empreinte SHA-256</div>
+                      <div class="cert-meta-val">${esc(data.fingerprint)}</div>
+                    </div>
+                    <div>
+                      <div class="cert-meta-label">Contrôlé le</div>
+                      <div class="cert-meta-val">${esc(formatDateTimeFr(data.checkedAt))}</div>
+                    </div>
+                    <div>
+                      <div class="cert-meta-label">Tarif dossier référence</div>
+                      <div class="cert-meta-val">${renderDualPriceHtml(proj.priceFullPack, { variant: 'compact' })}</div>
+                    </div>
+                  </div>
+                </div>
+
+                <aside class="cert-qr-panel" aria-label="QR Code de vérification">
+                  <div class="cert-qr-frame">${qrSvg}</div>
+                  <div class="cert-qr-code-id">${esc(data.qrCodeId)}</div>
+                  <div class="cert-qr-caption">
+                    QR Code ISO scannable par smartphone · ${esc(MODULE_NAMES.municipalityVerifier)}
+                  </div>
+                </aside>
+              </div>
+
+              ${orderHtml}
+
+              <!-- Validations ONIGC / ONAC & Signatory -->
+              <section>
+                <h3 class="cert-section-title">Visas professionnels (${esc(MODULE_NAMES.onigcValidation)} &amp; ${esc(MODULE_NAMES.onacValidation)})</h3>
+                <div class="validation-grid">
+                  <div class="validation-box ${val.onigcValidated ? 'validation-box--active' : ''}">
+                    <div class="validation-box-head">
+                      <span>${esc(MODULE_NAMES.onigcValidation)}</span>
+                      <span class="validation-pill ${val.onigcValidated ? 'validation-pill--ok' : 'validation-pill--wait'}">
+                        ${val.onigcValidated ? '✓ Visé &amp; certifié' : 'En attente'}
+                      </span>
+                    </div>
+                    <div style="font-size:0.78rem;color:var(--md-warm-anthracite);margin-top:6px;">
+                      Ordre National des Ingénieurs de Génie Civil du Cameroun — notes de calcul &amp; structure.
+                    </div>
+                  </div>
+
+                  <div class="validation-box ${val.onacValidated ? 'validation-box--active' : ''}">
+                    <div class="validation-box-head">
+                      <span>${esc(MODULE_NAMES.onacValidation)}</span>
+                      <span class="validation-pill ${val.onacValidated ? 'validation-pill--ok' : 'validation-pill--wait'}">
+                        ${val.onacValidated ? '✓ Visé &amp; certifié' : 'Non requis / En attente'}
+                      </span>
+                    </div>
+                    <div style="font-size:0.78rem;color:var(--md-warm-anthracite);margin-top:6px;">
+                      Ordre National des Architectes du Cameroun — conception architecturale &amp; conformité permis.
+                    </div>
+                  </div>
+                </div>
+
+                <div class="signatory-card">
+                  <div>
+                    <div class="cert-meta-label">Signataire technique référent</div>
+                    <div style="font-size:0.98rem;font-weight:700;color:var(--md-anthracite-blue);margin-top:2px;">
+                      ${esc(eng.name)} — <span style="color:var(--md-dark-cyan);">${esc(eng.reg)}</span>
+                    </div>
+                    <div style="font-size:0.8rem;color:var(--md-warm-anthracite);margin-top:2px;">
+                      ${esc(eng.specialty)}
+                    </div>
+                  </div>
+                  <div>
+                    <div class="cert-meta-label" style="margin-bottom:5px;">Normes appliquées</div>
+                    <div class="norms-list">
+                      ${(proj.norms || ['Normes CEMAC']).map((n) => `<span class="norm-tag">${esc(n)}</span>`).join('')}
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <!-- Technical Characteristics -->
+              <section>
+                <h3 class="cert-section-title">Caractéristiques techniques &amp; pièces du dossier</h3>
+                <div class="specs-grid">
+                  <div class="spec-item">
+                    <div class="cert-meta-label">Surface habitable</div>
+                    <div class="cert-meta-val">${esc(proj.surfaceHabitable)} m² (+ ${esc(proj.surfaceAnnexe || 0)} m² annexe)</div>
+                  </div>
+                  <div class="spec-item">
+                    <div class="cert-meta-label">Emprise au sol</div>
+                    <div class="cert-meta-val">${esc(proj.length)} m × ${esc(proj.width)} m</div>
+                  </div>
+                  <div class="spec-item">
+                    <div class="cert-meta-label">Parcelle minimale</div>
+                    <div class="cert-meta-val">${esc(proj.plotMinLength)} m × ${esc(proj.plotMinWidth)} m</div>
+                  </div>
+                  <div class="spec-item">
+                    <div class="cert-meta-label">Système constructif</div>
+                    <div class="cert-meta-val">${esc(proj.constructiveSystem)}</div>
+                  </div>
+                  <div class="spec-item">
+                    <div class="cert-meta-label">Fondations</div>
+                    <div class="cert-meta-val">${esc(proj.foundationType)}</div>
+                  </div>
+                  <div class="spec-item">
+                    <div class="cert-meta-label">Programme</div>
+                    <div class="cert-meta-val">${esc(proj.bedrooms)} ch. · ${esc(proj.bathrooms || 1)} SDB · ${esc(proj.parking || 1)} park.</div>
+                  </div>
+                </div>
+
+                <div style="margin-top:12px;">
+                  <div class="cert-meta-label">Pièces techniques référencées dans ce dossier</div>
+                  ${delivHtml}
+                </div>
+              </section>
+
+              <!-- Printable Footer & Municipality Visa Area -->
+              <footer class="cert-footer">
+                <div>
+                  <div style="font-weight:700;color:var(--md-anthracite-blue);">
+                    Master Design SARL · ${esc(MODULE_NAMES.platform)} — Urbanisme Numérique (Yaoundé, Cameroun)
+                  </div>
+                  <p style="margin:4px 0 0;line-height:1.45;">
+                    Ce certificat atteste que la référence <strong>${esc(data.qrCodeId)}</strong> est enregistrée dans la base officielle ${esc(MODULE_NAMES.platform)}.
+                    URL de vérification en ligne : <span style="color:var(--md-anthracite-blue);font-weight:600;word-break:break-all;">${esc(canonicalUrl)}</span>
+                  </p>
+                </div>
+                <div class="mairie-visa-box">
+                  <div class="mairie-visa-title">Visa / Cachet Service Urbanisme</div>
+                  <div style="font-size:0.7rem;color:var(--md-warm-anthracite);margin-top:4px;">
+                    Réservé à la Mairie (Permis de bâtir)
+                  </div>
+                </div>
+              </footer>
+
+              <!-- Interactive Actions (hidden on print) -->
+              <div class="cert-actions no-print">
+                <button type="button" class="btn btn-primary" id="printCertBtn">
+                  🖨️ Imprimer / Enregistrer le Certificat PDF
+                </button>
+                <button type="button" class="btn btn-secondary" id="copyVerifyLinkBtn">
+                  📋 Copier le lien de vérification
+                </button>
+                <a href="plan.html?id=${encodeURIComponent(proj.id)}" class="btn btn-outline">
+                  Voir la fiche complète du plan →
+                </a>
+              </div>
+            </div>
+          </article>
+        `;
+
+        document.getElementById('printCertBtn')?.addEventListener('click', () => window.print());
+        document.getElementById('copyVerifyLinkBtn')?.addEventListener('click', async (e) => {
+          const btn = e.currentTarget;
+          try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              await navigator.clipboard.writeText(canonicalUrl);
+            }
+            btn.textContent = '✓ Lien copié dans le presse-papiers';
+            setTimeout(() => {
+              btn.textContent = '📋 Copier le lien de vérification';
+            }, 2200);
+          } catch (_) {
+            btn.textContent = 'Lien : ' + canonicalUrl;
+          }
+        });
+
+        if (autoPrint) {
+          setTimeout(() => window.print(), 350);
+        }
+      }
+
+      async function runVerification(code, orderRef, options) {
+        const opts = options || {};
+        const cleanCode = String(code || '').trim();
+        const cleanOrder = String(orderRef || '').trim();
+        const displayRef = cleanCode || cleanOrder;
+
+        if (!displayRef) {
+          renderIdleState();
+          return;
+        }
+
+        input.value = cleanCode || cleanOrder;
+        renderLoadingState(displayRef);
+        submitBtn.disabled = true;
+
+        try {
+          const queryParts = [];
+          if (cleanCode) queryParts.push(`qr=${encodeURIComponent(cleanCode)}`);
+          if (cleanOrder) queryParts.push(`order=${encodeURIComponent(cleanOrder)}`);
+          const res = await fetch(`/api/public/verify?${queryParts.join('&')}`, {
+            cache: 'no-store',
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.verified) {
+            renderNotFoundState(displayRef, data.error);
+            return;
+          }
+
+          // Update browser URL cleanly without reload
+          if (!opts.skipHistory && window.history && window.history.replaceState) {
+            const nextParams = new URLSearchParams();
+            nextParams.set('qr', data.qrCodeId);
+            if (data.order && data.order.id) nextParams.set('order', data.order.id);
+            window.history.replaceState({}, '', `${window.location.pathname}?${nextParams.toString()}`);
+          }
+
+          renderCertificate(data, Boolean(opts.autoPrint));
+        } catch (_) {
+          renderNotFoundState(displayRef, 'Impossible de joindre le serveur de vérification SIDI-CAM.');
+        } finally {
+          submitBtn.disabled = false;
+        }
+      }
+
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const val = input.value.trim();
+        if (!val) return;
+        if (/^CMD-/i.test(val)) {
+          runVerification('', val);
+        } else {
+          runVerification(val, '');
+        }
+      });
+
+      document.querySelectorAll('[data-sample-qr]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          runVerification(btn.getAttribute('data-sample-qr'), '');
+        });
+      });
+      document.querySelectorAll('[data-sample-order]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          runVerification('', btn.getAttribute('data-sample-order'));
+        });
+      });
+
+      document.addEventListener('DOMContentLoaded', () => {
+        const params = new URLSearchParams(window.location.search);
+        const qrParam = params.get('qr') || params.get('code') || '';
+        const orderParam = params.get('order') || '';
+        const autoPrint = params.get('print') === '1';
+        if (qrParam || orderParam) {
+          runVerification(qrParam, orderParam, { skipHistory: true, autoPrint });
+        } else {
+          renderIdleState();
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

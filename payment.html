@@ -219,7 +219,8 @@
 
               <div class="no-print-actions">
                 <button type="button" class="btn btn-primary" onclick="window.print()">🖨️ Imprimer / Enregistrer le reçu PDF</button>
-                <a href="${trackUrl}" class="btn btn-secondary">Suivre ma commande →</a>
+                <a href="verify.html?order=${encodeURIComponent(primaryOrderRef)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">Certificat &amp; QR Mairie ↗</a>
+                <a href="${trackUrl}" class="btn btn-outline">Suivre ma commande →</a>
                 <a href="index.html#catalogue" class="btn btn-outline">Retour au catalogue</a>
               </div>
             </div>

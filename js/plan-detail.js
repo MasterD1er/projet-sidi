@@ -371,7 +371,7 @@
             <aside class="detail-buy-box" aria-label="Configuration du dossier">
               <div class="detail-ref-row">
                 <span class="detail-eyebrow">${escapeHtml(project.typology)} · RÉF. ${escapeHtml(project.id)}</span>
-                <span class="detail-qr-pill">QR ${escapeHtml(project.qrCodeId || project.id)}</span>
+                <a href="verify.html?qr=${encodeURIComponent(project.qrCodeId || project.id)}" target="_blank" rel="noopener noreferrer" class="detail-qr-pill" style="text-decoration:none;" title="${escapeHtml(MODULE_NAMES.municipalityVerifier)}">QR ${escapeHtml(project.qrCodeId || project.id)} ↗</a>
               </div>
 
               <h1 class="detail-title">${escapeHtml(title)}</h1>
@@ -573,7 +573,7 @@
                       <tr><th>Normes & Référentiels</th><td>${escapeHtml(complianceNote)}</td></tr>
                       <tr><th>Ingénieur ONIGC / Architecte ONAC validateur</th><td>${escapeHtml(engineer.name)} — ${escapeHtml(engineer.reg)}</td></tr>
                       <tr><th>Visas réglementaires</th><td>${[project.onigcValidated ? `✓ ${MODULE_NAMES.onigcValidation}` : null, project.onacValidated ? `✓ ${MODULE_NAMES.onacValidation}` : null].filter(Boolean).join(' · ') || 'En cours de visa'}</td></tr>
-                      <tr><th>${MODULE_NAMES.municipalityVerifier} (Certificat QR)</th><td>${escapeHtml(project.qrCodeId || 'Généré à la livraison')}</td></tr>
+                      <tr><th>${MODULE_NAMES.municipalityVerifier} (Certificat QR)</th><td>${escapeHtml(project.qrCodeId || 'Généré à la livraison')} ${project.qrCodeId ? `— <a href="verify.html?qr=${encodeURIComponent(project.qrCodeId)}" target="_blank" rel="noopener noreferrer" style="color:var(--md-dark-cyan);font-weight:700;">Vérifier / Imprimer le certificat ↗</a>` : ''}</td></tr>
                     </table>
                   </div>
                 `

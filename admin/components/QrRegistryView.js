@@ -4,34 +4,61 @@
 (function (global) {
   'use strict';
 
-  const { useState } = global.React;
+  const { useState, useMemo } = global.React;
   const { html, ENGINEERS_ONIGC, MODULE_NAMES, getValidationBadgeLabel } = global.SIDICAM_ADMIN;
+  const qrLib = global.SIDICAM_QR;
 
-  function QrCodeSvg({ code, size }) {
+  function QrCodeSvg({ code, orderId, size }) {
     const dim = size || 92;
-    // Deterministic decorative QR matrix seeded from code string
-    const cells = [];
-    let hash = 7;
-    for (let i = 0; i < code.length; i++) hash = (hash * 31 + code.charCodeAt(i)) % 9973;
-    for (let r = 0; r < 9; r++) {
-      for (let c = 0; c < 9; c++) {
-        const isFinder = (r < 3 && c < 3) || (r < 3 && c > 5) || (r > 5 && c < 3);
-        const bit = isFinder ? true : ((hash + r * 17 + c * 29) % 3) !== 0;
-        if (bit) {
-          cells.push(html`<rect key=${`${r}-${c}`} x=${c * 10 + 5} y=${r * 10 + 5} width="8" height="8" fill="#042e38" />`);
+    const quiet = 4;
+    const targetUrl = useMemo(() => {
+      if (qrLib && typeof qrLib.buildVerifyUrl === 'function') {
+        return qrLib.buildVerifyUrl(code || '', undefined, orderId || '');
+      }
+      return String(code || '');
+    }, [code, orderId]);
+
+    const { viewSize, pathData } = useMemo(() => {
+      if (!qrLib || typeof qrLib.generateQrMatrix !== 'function') {
+        return { viewSize: 100, pathData: '' };
+      }
+      const qr = qrLib.generateQrMatrix(targetUrl, 'M');
+      const paths = [];
+      for (let r = 0; r < qr.size; r++) {
+        let c = 0;
+        while (c < qr.size) {
+          if (!qr.modules[r][c]) {
+            c++;
+            continue;
+          }
+          const startC = c;
+          while (c < qr.size && qr.modules[r][c]) c++;
+          const runW = c - startC;
+          paths.push(`M${startC + quiet},${r + quiet}h${runW}v1h-${runW}z`);
         }
       }
-    }
+      return { viewSize: qr.size + quiet * 2, pathData: paths.join('') };
+    }, [targetUrl]);
+
     return html`
-      <svg viewBox="0 0 100 100" width=${dim} height=${dim} className="bg-white p-1 border border-[#042e38]/20 rounded">
-        ${cells}
+      <svg
+        viewBox=${`0 0 ${viewSize} ${viewSize}`}
+        width=${dim}
+        height=${dim}
+        role="img"
+        aria-label=${`QR Code ${code || ''}`}
+        shapeRendering="crispEdges"
+        className="bg-white border border-[#042e38]/20 rounded shrink-0"
+      >
+        <rect width=${viewSize} height=${viewSize} fill="#ffffff" />
+        <path d=${pathData} fill="#042e38" />
       </svg>
     `;
   }
 
   function QrRegistryView({ projects }) {
     const [query, setQuery] = useState('');
-    const certified = projects.filter((p) => p.onigcValidated);
+    const certified = projects.filter((p) => p.onigcValidated || p.onacValidated);
     const match = query.trim()
       ? projects.find(
           (p) =>
@@ -42,13 +69,24 @@
 
     return html`
       <div className="space-y-6">
-        <div>
-          <div className="font-display text-xs tracking-widest uppercase text-[#3d879b]">
-            AUTHENTICITÉ & PERMIS DE BÂTIR
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <div className="font-display text-xs tracking-widest uppercase text-[#3d879b]">
+              AUTHENTICITÉ & PERMIS DE BÂTIR
+            </div>
+            <h1 className="font-display text-2xl sm:text-3xl text-[#042e38] uppercase mt-1">
+              ${MODULE_NAMES.municipalityVerifier} · Registre QR Code
+            </h1>
           </div>
-          <h1 className="font-display text-2xl sm:text-3xl text-[#042e38] uppercase mt-1">
-            ${MODULE_NAMES.municipalityVerifier} · Registre QR Code
-          </h1>
+
+          <a
+            href="verify.html"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="px-4 py-2.5 rounded bg-[#3d879b] text-white text-xs sm:text-sm font-semibold hover:bg-[#042e38] transition"
+          >
+            Ouvrir le portail public ${MODULE_NAMES.municipalityVerifier} ↗
+          </a>
         </div>
 
         <!-- Simulator / Quick Verification -->
@@ -76,20 +114,40 @@
           ${query.trim() &&
           (match
             ? html`
-                <div className="mt-4 p-4 rounded-md bg-[#3d879b]/10 border border-[#3d879b] flex flex-wrap items-center gap-4">
-                  <${QrCodeSvg} code=${match.qrCodeId} size=${78} />
-                  <div>
-                    <div className="font-display text-sm text-[#042e38] uppercase">
-                      ${match.onigcValidated || match.onacValidated
-                        ? `CERTIFICAT AUTHENTIQUE · ${getValidationBadgeLabel(match, 'fr')}`
-                        : `EN ATTENTE · ${MODULE_NAMES.onigcValidation} / ${MODULE_NAMES.onacValidation}`}
+                <div className="mt-4 p-4 rounded-md bg-[#3d879b]/10 border border-[#3d879b] flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex flex-wrap items-center gap-4">
+                    <${QrCodeSvg} code=${match.qrCodeId} size=${96} />
+                    <div>
+                      <div className="font-display text-sm text-[#042e38] uppercase">
+                        ${match.onigcValidated || match.onacValidated
+                          ? `CERTIFICAT AUTHENTIQUE · ${getValidationBadgeLabel(match, 'fr')}`
+                          : `EN ATTENTE · ${MODULE_NAMES.onigcValidation} / ${MODULE_NAMES.onacValidation}`}
+                      </div>
+                      <div className="text-sm font-semibold text-[#333334] mt-0.5">
+                        ${match.name} (${match.id}) — ${match.surfaceHabitable} m²
+                      </div>
+                      <div className="text-xs text-[#6e695e] mt-1">
+                        Signataire : ${(ENGINEERS_ONIGC.find((e) => e.id === match.engineerId) || {}).name || '—'} · Normes : ${match.norms.join(', ')}
+                      </div>
                     </div>
-                    <div className="text-sm font-semibold text-[#333334] mt-0.5">
-                      ${match.name} (${match.id}) — ${match.surfaceHabitable} m²
-                    </div>
-                    <div className="text-xs text-[#6e695e] mt-1">
-                      Signataire : ${(ENGINEERS_ONIGC.find((e) => e.id === match.engineerId) || {}).name || '—'} · Normes : ${match.norms.join(', ')}
-                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <a
+                      href=${`verify.html?qr=${encodeURIComponent(match.qrCodeId)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3 py-1.5 rounded bg-[#042e38] text-white text-xs font-semibold hover:bg-[#3d879b]"
+                    >
+                      Fiche publique ↗
+                    </a>
+                    <a
+                      href=${`verify.html?qr=${encodeURIComponent(match.qrCodeId)}&print=1`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3 py-1.5 rounded border border-[#042e38]/25 bg-white text-[#042e38] text-xs font-semibold hover:border-[#3d879b]"
+                    >
+                      🖨️ Imprimer PDF
+                    </a>
                   </div>
                 </div>
               `
@@ -105,14 +163,32 @@
           ${certified.map((proj) => {
             const eng = ENGINEERS_ONIGC.find((e) => e.id === proj.engineerId) || ENGINEERS_ONIGC[0];
             return html`
-              <div key=${proj.id} className="bg-white rounded-lg border border-[#042e38]/12 p-4 shadow-sm flex gap-4 items-center">
-                <${QrCodeSvg} code=${proj.qrCodeId} size=${84} />
-                <div className="min-w-0">
+              <div key=${proj.id} className="bg-white rounded-lg border border-[#042e38]/12 p-4 shadow-sm flex gap-4 items-start">
+                <${QrCodeSvg} code=${proj.qrCodeId} size=${96} />
+                <div className="min-w-0 flex-1">
                   <div className="font-display text-xs text-[#3d879b]">${proj.qrCodeId}</div>
                   <div className="font-bold text-sm text-[#042e38] truncate">${proj.name}</div>
                   <div className="text-xs text-[#6e695e] mt-0.5">${proj.id} · ${proj.typology}</div>
                   <div className="text-[11px] text-[#333334] mt-1 font-medium">${eng.name}</div>
                   <div className="text-[11px] text-[#939598]">${eng.reg}</div>
+                  <div className="mt-2.5 flex flex-wrap gap-2">
+                    <a
+                      href=${`verify.html?qr=${encodeURIComponent(proj.qrCodeId)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-2.5 py-1 rounded bg-[#042e38] text-white text-[11px] font-semibold hover:bg-[#3d879b]"
+                    >
+                      Vérifier ↗
+                    </a>
+                    <a
+                      href=${`verify.html?qr=${encodeURIComponent(proj.qrCodeId)}&print=1`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-2.5 py-1 rounded border border-[#042e38]/20 bg-[#f4f6f8] text-[#042e38] text-[11px] font-semibold hover:border-[#3d879b]"
+                    >
+                      🖨️ Certificat PDF
+                    </a>
+                  </div>
                 </div>
               </div>
             `;

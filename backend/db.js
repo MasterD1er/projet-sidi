@@ -5,6 +5,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { DatabaseSync } = require('node:sqlite');
 const auth = require('./auth');
 const pricingConfig = require('../src/config/pricing');
@@ -15,6 +16,7 @@ const {
   DEFAULT_PRICING,
   computeSimulatorConfig,
   PACK_PRICING_DEFAULTS,
+  enrichFcfaText,
 } = pricingConfig;
 
 const {
@@ -28,6 +30,7 @@ const {
   SEED_USERS,
   SEED_LEADS,
   deriveMaterialsTags,
+  getValidationBadgeLabel,
   projectToFront,
 } = plansData;
 
@@ -398,6 +401,131 @@ function getPublicProjectDetail(id) {
 function getProjectById(id) {
   const row = db.prepare('SELECT * FROM projects WHERE id = ?').get(id);
   return row ? rowToProject(row) : null;
+}
+
+/**
+ * Vérificateur Mairie (public) : authentifie un dossier par Code QR (SIDI-QR-...),
+ * référence modèle (MD-...) ou référence commande (CMD-...).
+ */
+function verifyCertificateByCode(rawCode, rawOrderRef) {
+  const query = String(rawCode || '').trim();
+  const explicitOrder = String(rawOrderRef || '').trim();
+  if (!query && !explicitOrder) return null;
+
+  let orderRow = null;
+  let projRow = null;
+
+  if (explicitOrder) {
+    orderRow = db
+      .prepare('SELECT * FROM orders WHERE LOWER(id) = LOWER(?)')
+      .get(explicitOrder);
+  }
+
+  if (query) {
+    projRow = db
+      .prepare('SELECT * FROM projects WHERE LOWER(qr_code_id) = LOWER(?) OR LOWER(id) = LOWER(?)')
+      .get(query, query);
+
+    if (!projRow && !orderRow) {
+      orderRow = db
+        .prepare('SELECT * FROM orders WHERE LOWER(id) = LOWER(?)')
+        .get(query);
+    }
+  }
+
+  if (!projRow && orderRow && orderRow.plan_id) {
+    projRow = db
+      .prepare('SELECT * FROM projects WHERE LOWER(id) = LOWER(?)')
+      .get(orderRow.plan_id);
+  }
+
+  if (!projRow) return null;
+
+  const proj = rowToProject(projRow);
+  const order = orderRow ? rowToOrder(orderRow) : null;
+  // Si une commande explicite a été passée mais ne correspond pas au projet, on ignore son rattachement
+  const linkedOrder =
+    order && (!order.planId || order.planId.toLowerCase() === proj.id.toLowerCase())
+      ? order
+      : null;
+
+  const engineer = ENGINEERS_ONIGC.find((e) => e.id === proj.engineerId) || ENGINEERS_ONIGC[0];
+  const isCertified = Boolean(proj.onigcValidated || proj.onacValidated);
+  const badgeLabel = getValidationBadgeLabel(proj, 'fr');
+
+  const sealSeed = [
+    proj.qrCodeId,
+    proj.id,
+    engineer.reg,
+    proj.onigcValidated ? 'ONIGC' : 'NO-ONIGC',
+    proj.onacValidated ? 'ONAC' : 'NO-ONAC',
+    linkedOrder ? linkedOrder.id : 'MODEL',
+  ].join('|');
+  const digest = crypto.createHash('sha256').update(sealSeed).digest('hex').toUpperCase();
+  const fingerprint = `MD-${digest.slice(0, 4)}-${digest.slice(4, 8)}-${digest.slice(8, 12)}`;
+
+  const deliverablesSummary = Object.keys(DELIVERABLE_LABELS)
+    .filter((k) => proj.deliverables && proj.deliverables[k])
+    .map((k) => ({
+      key: k,
+      label: DELIVERABLE_LABELS[k],
+      present: true,
+    }));
+
+  return {
+    verified: true,
+    status: isCertified ? 'CERTIFIED' : 'PENDING_VALIDATION',
+    qrCodeId: proj.qrCodeId,
+    fingerprint,
+    checkedAt: new Date().toISOString(),
+    project: {
+      id: proj.id,
+      name: proj.name,
+      nameEn: proj.nameEn || proj.name,
+      typology: proj.typology,
+      style: proj.style,
+      status: proj.status,
+      surfaceHabitable: proj.surfaceHabitable,
+      surfaceAnnexe: proj.surfaceAnnexe,
+      length: proj.length,
+      width: proj.width,
+      plotMinLength: proj.plotMinLength,
+      plotMinWidth: proj.plotMinWidth,
+      bedrooms: proj.bedrooms,
+      suites: proj.suites,
+      bathrooms: proj.bathrooms,
+      parking: proj.parking,
+      roofType: proj.roofType,
+      constructiveSystem: proj.constructiveSystem,
+      foundationType: proj.foundationType,
+      norms: proj.norms || [],
+      mainImage: proj.mainImage,
+      mainImagePosition: proj.mainImagePosition || '50% 50%',
+      priceFullPack: proj.priceFullPack,
+      deliverablesSummary,
+    },
+    validations: {
+      onigcValidated: Boolean(proj.onigcValidated),
+      onacValidated: Boolean(proj.onacValidated),
+      badgeLabel,
+      engineer: {
+        id: engineer.id,
+        name: engineer.name,
+        reg: engineer.reg,
+        specialty: engineer.specialty,
+      },
+    },
+    order: linkedOrder
+      ? {
+          id: linkedOrder.id,
+          date: linkedOrder.date,
+          client: linkedOrder.client,
+          city: linkedOrder.city,
+          status: linkedOrder.status,
+          flexOptions: (linkedOrder.flexOptions || []).map((opt) => enrichFcfaText(opt)),
+        }
+      : null,
+  };
 }
 
 function deleteProject(id) {
@@ -944,6 +1072,7 @@ module.exports = {
   getPublishedFrontProjects,
   getPublicProjectDetail,
   getProjectById,
+  verifyCertificateByCode,
   upsertProject,
   deleteProject,
   getAllOrders,

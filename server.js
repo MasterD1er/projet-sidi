@@ -245,6 +245,38 @@ async function handleApi(req, res, urlObj) {
       });
     }
 
+    if (method === 'GET' && pathname.startsWith('/api/public/verify/')) {
+      const code = decodeURIComponent(pathname.slice('/api/public/verify/'.length));
+      const orderRef = urlObj.searchParams.get('order') || '';
+      const result = store.verifyCertificateByCode(code, orderRef);
+      if (!result) {
+        return sendJson(res, 404, {
+          verified: false,
+          error: 'Aucun certificat officiel SIDI-CAM ne correspond à cette référence.',
+        });
+      }
+      return sendJson(res, 200, result);
+    }
+
+    if (method === 'GET' && pathname === '/api/public/verify') {
+      const code = urlObj.searchParams.get('qr') || urlObj.searchParams.get('code') || '';
+      const orderRef = urlObj.searchParams.get('order') || '';
+      if (!code && !orderRef) {
+        return sendJson(res, 400, {
+          verified: false,
+          error: 'Veuillez saisir un Code QR (SIDI-QR-...), une référence plan (MD-...) ou une référence commande (CMD-...).',
+        });
+      }
+      const result = store.verifyCertificateByCode(code, orderRef);
+      if (!result) {
+        return sendJson(res, 404, {
+          verified: false,
+          error: 'Aucun certificat officiel SIDI-CAM ne correspond à cette référence.',
+        });
+      }
+      return sendJson(res, 200, result);
+    }
+
     if (method === 'POST' && pathname === '/api/public/track-order') {
       const body = await readJsonBody(req);
       if (!body.orderId || !body.contact) {

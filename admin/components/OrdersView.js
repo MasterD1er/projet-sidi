@@ -107,7 +107,15 @@
                     <div className="font-display text-2xl text-[#042e38]">
                       <${DualPrice} amount=${order.amount} stacked=${true} />
                     </div>
-                    <div className="mt-2 flex items-center justify-end gap-2">
+                    <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
+                      <a
+                        href=${`verify.html?order=${encodeURIComponent(order.id)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-2.5 py-1 rounded border border-[#3d879b]/40 bg-[#3d879b]/10 text-[11px] font-semibold text-[#042e38] hover:bg-[#3d879b] hover:text-white transition"
+                      >
+                        Certificat QR Mairie ↗
+                      </a>
                       <label className="text-xs text-[#6e695e]">Statut :</label>
                       <select
                         value=${order.status}
