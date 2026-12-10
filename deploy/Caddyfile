@@ -1,0 +1,23 @@
+# SIDI-CAM — Configuration Caddy (HTTPS automatique Let's Encrypt)
+# Remplacer sidicam.masterdesign1.com par votre sous-domaine réel pointant vers le VPS.
+
+sidicam.masterdesign1.com {
+    encode gzip zstd
+
+    # Autoriser les téléversements de dossiers techniques (plans PDF / DWG ZIP) jusqu'à 25 Mo
+    request_body {
+        max_size 26MB
+    }
+
+    reverse_proxy 127.0.0.1:3000 {
+        header_up X-Forwarded-Proto {scheme}
+        header_up X-Forwarded-For {remote_host}
+    }
+
+    log {
+        output file /var/log/caddy/sidicam-access.log {
+            roll_size 10mb
+            roll_keep 10
+        }
+    }
+}

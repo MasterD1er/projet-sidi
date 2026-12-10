@@ -56,6 +56,7 @@
   function AdminApp() {
     const [authChecking, setAuthChecking] = useState(true);
     const [currentUser, setCurrentUser] = useState(null);
+    const [allowDemoLogin, setAllowDemoLogin] = useState(false);
     const [activeView, setActiveView] = useState('dashboard');
     const [mobileOpen, setMobileOpen] = useState(false);
     const [loading, setLoading] = useState(false);
@@ -112,6 +113,7 @@
       (async () => {
         try {
           const authData = await apiRequest('/api/auth/me');
+          setAllowDemoLogin(Boolean(authData.allowDemoLogin));
           if (authData.authenticated && authData.user) {
             setCurrentUser(authData.user);
             await loadFromApi(false);
@@ -320,7 +322,7 @@
     }
 
     if (!currentUser) {
-      return html`<${LoginView} onLoginSuccess=${handleLoginSuccess} />`;
+      return html`<${LoginView} onLoginSuccess=${handleLoginSuccess} allowDemoLogin=${allowDemoLogin} />`;
     }
 
     const isAdmin = currentUser.role === 'admin';

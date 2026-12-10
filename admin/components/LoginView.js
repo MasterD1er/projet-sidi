@@ -8,7 +8,7 @@
   const { useState } = global.React;
   const { html } = global.SIDICAM_ADMIN;
 
-  function LoginView({ onLoginSuccess }) {
+  function LoginView({ onLoginSuccess, allowDemoLogin }) {
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [error, setError] = useState('');
@@ -104,43 +104,46 @@
               ${submitting ? 'Vérification en cours...' : 'Se connecter au Back-Office'}
             </button>
 
-            <!-- Local Dev Quick-Fill Roles Helper -->
-            <div className="pt-4 border-t border-[#042e38]/12 space-y-2">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-[#6e695e]">
-                Comptes de test locaux (cliquez pour pré-remplir)
+            <!-- Local Dev Quick-Fill Roles Helper (masqué automatiquement en NODE_ENV=production) -->
+            ${allowDemoLogin &&
+            html`
+              <div className="pt-4 border-t border-[#042e38]/12 space-y-2">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-[#6e695e]">
+                  Comptes de test locaux (cliquez pour pré-remplir)
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick=${() => fillAccount('admin@masterdesign.cm', 'MasterDesign2026!')}
+                    className="text-left p-2.5 rounded border border-[#042e38]/20 bg-[#f4f6f8] hover:border-[#3d879b] transition"
+                  >
+                    <div className="text-xs font-bold text-[#042e38]">Admin Master Design</div>
+                    <div className="text-[10px] text-[#6e695e]">Accès complet (6 vues)</div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick=${() => fillAccount('etoundi@masterdesign.cm', 'Onigc2026!')}
+                    className="text-left p-2.5 rounded border border-[#042e38]/20 bg-[#f4f6f8] hover:border-[#3d879b] transition"
+                  >
+                    <div className="text-xs font-bold text-[#042e38]">Ingénieur ONIGC</div>
+                    <div className="text-[10px] text-[#6e695e]">Plans, FlexPlan & QR</div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick=${() => fillAccount('urbanisme@yde5.cm', 'Yde5Mairie2026!')}
+                    className="sm:col-span-2 text-left p-2.5 rounded border border-[#3d879b]/45 bg-[#3d879b]/10 hover:border-[#042e38] transition flex items-center justify-between gap-2"
+                  >
+                    <div>
+                      <div className="text-xs font-bold text-[#042e38]">Agent Mairie — Yaoundé 5e (Pilote)</div>
+                      <div className="text-[10px] text-[#6e695e]">Accès dédié Vérificateur Mairie · Journal d’audit & Export CSV</div>
+                    </div>
+                    <span className="px-2 py-0.5 rounded bg-[#042e38] text-white text-[10px] font-bold uppercase shrink-0">
+                      Mairie
+                    </span>
+                  </button>
+                </div>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick=${() => fillAccount('admin@masterdesign.cm', 'MasterDesign2026!')}
-                  className="text-left p-2.5 rounded border border-[#042e38]/20 bg-[#f4f6f8] hover:border-[#3d879b] transition"
-                >
-                  <div className="text-xs font-bold text-[#042e38]">Admin Master Design</div>
-                  <div className="text-[10px] text-[#6e695e]">Accès complet (6 vues)</div>
-                </button>
-                <button
-                  type="button"
-                  onClick=${() => fillAccount('etoundi@masterdesign.cm', 'Onigc2026!')}
-                  className="text-left p-2.5 rounded border border-[#042e38]/20 bg-[#f4f6f8] hover:border-[#3d879b] transition"
-                >
-                  <div className="text-xs font-bold text-[#042e38]">Ingénieur ONIGC</div>
-                  <div className="text-[10px] text-[#6e695e]">Plans, FlexPlan & QR</div>
-                </button>
-                <button
-                  type="button"
-                  onClick=${() => fillAccount('urbanisme@yde5.cm', 'Yde5Mairie2026!')}
-                  className="sm:col-span-2 text-left p-2.5 rounded border border-[#3d879b]/45 bg-[#3d879b]/10 hover:border-[#042e38] transition flex items-center justify-between gap-2"
-                >
-                  <div>
-                    <div className="text-xs font-bold text-[#042e38]">Agent Mairie — Yaoundé 5e (Pilote)</div>
-                    <div className="text-[10px] text-[#6e695e]">Accès dédié Vérificateur Mairie · Journal d’audit & Export CSV</div>
-                  </div>
-                  <span className="px-2 py-0.5 rounded bg-[#042e38] text-white text-[10px] font-bold uppercase shrink-0">
-                    Mairie
-                  </span>
-                </button>
-              </div>
-            </div>
+            `}
 
             <div className="text-center pt-2">
               <a href="index.html" className="text-xs font-semibold text-[#3d879b] hover:underline">

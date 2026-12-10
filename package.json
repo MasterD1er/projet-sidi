@@ -5,9 +5,11 @@
   "description": "SIDI-CAM — Catalogue de plans bioclimatiques & Back-Office Master Design SARL",
   "scripts": {
     "dev": "node server.js",
-    "start": "node server.js"
+    "start": "node server.js",
+    "backup": "node scripts/backup.js",
+    "staff": "node scripts/manage-staff.js"
   },
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=22.0.0"
   }
 }

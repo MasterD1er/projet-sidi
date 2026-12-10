@@ -1,0 +1,32 @@
+# SIDI-CAM — Unité systemd Linux (redémarrage automatique + durcissement)
+# Copier vers : /etc/systemd/system/sidicam.service
+# Puis exécuter :
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now sidicam
+#   sudo systemctl status sidicam
+
+[Unit]
+Description=SIDI-CAM — Master Design SARL (Node.js + SQLite)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=sidicam
+Group=sidicam
+WorkingDirectory=/opt/sidi-cam
+EnvironmentFile=/opt/sidi-cam/.env
+ExecStart=/usr/bin/node /opt/sidi-cam/server.js
+Restart=always
+RestartSec=3
+StandardOutput=journal
+StandardError=journal
+
+# Durcissement minimal du processus
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/sidi-cam/data /opt/sidi-cam/uploads /opt/sidi-cam/backups
+
+[Install]
+WantedBy=multi-user.target

@@ -2,6 +2,9 @@
  * SIDI-CAM — Serveur HTTP + API REST + SQLite + Auth/RBAC + Stockage fichiers locaux
  * Master Design SARL — Yaoundé, Cameroun
  */
+const env = require('./backend/env');
+env.assertProductionReadiness();
+
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -16,6 +19,73 @@ const PORT = Number(process.env.PORT) || 3000;
 const MAX_JSON_BYTES = 2 * 1024 * 1024;
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 const SESSION_COOKIE = 'sidicam_session';
+
+/* ==================== LOGIN RATE LIMITER (ANTI BRUTE-FORCE) ==================== */
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_MAX_ATTEMPTS = 5;
+const loginAttempts = new Map();
+
+function getClientIp(req) {
+  const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return fwd || (req.socket && req.socket.remoteAddress) || 'unknown';
+}
+
+function getLoginRateKey(req, email) {
+  return `${getClientIp(req)}|${String(email || '').trim().toLowerCase()}`;
+}
+
+function checkLoginRateLimit(req, email) {
+  const key = getLoginRateKey(req, email);
+  const now = Date.now();
+  const entry = loginAttempts.get(key);
+  if (!entry || now > entry.resetAt) {
+    return { blocked: false, retryAfterSec: 0 };
+  }
+  if (entry.count >= LOGIN_MAX_ATTEMPTS) {
+    return { blocked: true, retryAfterSec: Math.max(1, Math.ceil((entry.resetAt - now) / 1000)) };
+  }
+  return { blocked: false, retryAfterSec: 0 };
+}
+
+function recordLoginFailure(req, email) {
+  const key = getLoginRateKey(req, email);
+  const now = Date.now();
+  const entry = loginAttempts.get(key);
+  if (!entry || now > entry.resetAt) {
+    loginAttempts.set(key, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
+  } else {
+    entry.count += 1;
+  }
+}
+
+function clearLoginFailures(req, email) {
+  loginAttempts.delete(getLoginRateKey(req, email));
+}
+
+function isHttpsRequest(req) {
+  if (env.IS_PROD) return true;
+  const proto = String((req && req.headers && req.headers['x-forwarded-proto']) || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  return proto === 'https' || Boolean(req && req.socket && req.socket.encrypted);
+}
+
+function applySecurityHeaders(req, headers) {
+  const out = Object.assign(
+    {
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
+      'Referrer-Policy': 'strict-origin-when-cross-origin',
+      'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+    },
+    headers || {}
+  );
+  if (isHttpsRequest(req)) {
+    out['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains';
+  }
+  return out;
+}
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -37,14 +107,17 @@ const MIME_TYPES = {
   '.woff2': 'font/woff2',
 };
 
-function sendJson(res, statusCode, data, extraHeaders) {
+function sendJson(res, statusCode, data, extraHeaders, req) {
   const payload = JSON.stringify(data);
-  const headers = Object.assign(
-    {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'no-store',
-    },
-    extraHeaders || {}
+  const headers = applySecurityHeaders(
+    req,
+    Object.assign(
+      {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+      },
+      extraHeaders || {}
+    )
   );
   res.writeHead(statusCode, headers);
   res.end(payload);
@@ -133,22 +206,42 @@ function sanitizeFilename(originalName) {
 }
 
 function resolveStaticFilePath(pathname) {
-  let cleanPath = decodeURIComponent(pathname || '/');
+  let cleanPath;
+  try {
+    cleanPath = decodeURIComponent(pathname || '/');
+  } catch (_) {
+    return null;
+  }
   if (cleanPath === '/' || cleanPath === '') {
     cleanPath = '/index.html';
   } else if (cleanPath === '/admin' || cleanPath === '/admin/') {
     cleanPath = '/admin.html';
   } else if (cleanPath === '/payment' || cleanPath === '/payment/') {
     cleanPath = '/payment.html';
+  } else if (cleanPath === '/verify' || cleanPath === '/verify/') {
+    cleanPath = '/verify.html';
   }
 
-  // Never expose database, backend source, or private deliverables directly as static files
+  const lower = cleanPath.toLowerCase();
+  // Bloquer tout fichier caché (.env, .git, .gitignore), sources serveur, DB, backups, scripts, docs internes et livrables privés
   if (
-    cleanPath.startsWith('/data/') ||
-    cleanPath.startsWith('/backend/') ||
-    cleanPath.startsWith('/uploads/deliverables/') ||
-    cleanPath === '/server.js' ||
-    cleanPath === '/package.json'
+    lower.includes('/.') ||
+    lower.startsWith('/data/') ||
+    lower.startsWith('/backend/') ||
+    lower.startsWith('/scripts/') ||
+    lower.startsWith('/deploy/') ||
+    lower.startsWith('/backups/') ||
+    lower.startsWith('/uploads/deliverables/') ||
+    lower.startsWith('/admin/1-') ||
+    lower === '/server.js' ||
+    lower === '/package.json' ||
+    lower === '/package-lock.json' ||
+    lower.endsWith('.md') ||
+    lower.endsWith('.db') ||
+    lower.endsWith('.db-wal') ||
+    lower.endsWith('.db-shm') ||
+    lower.endsWith('.sqlite') ||
+    lower.endsWith('.log')
   ) {
     return null;
   }
@@ -172,40 +265,66 @@ async function handleApi(req, res, urlObj) {
     if (method === 'GET' && pathname === '/api/auth/me') {
       const session = getAuthenticatedStaff(req);
       if (!session) {
-        return sendJson(res, 200, { authenticated: false, user: null });
+        return sendJson(res, 200, {
+          authenticated: false,
+          user: null,
+          allowDemoLogin: env.ALLOW_DEMO_LOGIN,
+        }, null, req);
       }
-      return sendJson(res, 200, { authenticated: true, user: session.account });
+      return sendJson(res, 200, {
+        authenticated: true,
+        user: session.account,
+        allowDemoLogin: env.ALLOW_DEMO_LOGIN,
+      }, null, req);
     }
 
     if (method === 'POST' && pathname === '/api/auth/login') {
       const body = await readJsonBody(req);
       if (!body.email || !body.password) {
-        return sendJson(res, 400, { error: 'Email et mot de passe requis.' });
+        return sendJson(res, 400, { error: 'Email et mot de passe requis.' }, null, req);
+      }
+      const limit = checkLoginRateLimit(req, body.email);
+      if (limit.blocked) {
+        return sendJson(
+          res,
+          429,
+          {
+            error: `Trop de tentatives échouées. Réessayez dans ${Math.ceil(limit.retryAfterSec / 60)} minute(s).`,
+          },
+          { 'Retry-After': String(limit.retryAfterSec) },
+          req
+        );
       }
       const result = store.authenticateStaff(body.email, body.password);
       if (!result) {
-        return sendJson(res, 401, { error: 'Identifiants invalides ou compte suspendu.' });
+        recordLoginFailure(req, body.email);
+        return sendJson(res, 401, { error: 'Identifiants invalides ou compte suspendu.' }, null, req);
       }
-      const cookie = `${SESSION_COOKIE}=${encodeURIComponent(result.token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${7 * 24 * 3600}`;
+      clearLoginFailures(req, body.email);
+      const secureFlag = isHttpsRequest(req) ? '; Secure' : '';
+      const cookie = `${SESSION_COOKIE}=${encodeURIComponent(result.token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${7 * 24 * 3600}${secureFlag}`;
       return sendJson(
         res,
         200,
         { authenticated: true, user: result.account },
-        { 'Set-Cookie': cookie }
+        { 'Set-Cookie': cookie },
+        req
       );
     }
 
     if (method === 'POST' && pathname === '/api/auth/logout') {
       const session = getAuthenticatedStaff(req);
       if (session) store.deleteSession(session.token);
-      const clearCookie = `${SESSION_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`;
-      return sendJson(res, 200, { ok: true }, { 'Set-Cookie': clearCookie });
+      const secureFlag = isHttpsRequest(req) ? '; Secure' : '';
+      const clearCookie = `${SESSION_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${secureFlag}`;
+      return sendJson(res, 200, { ok: true }, { 'Set-Cookie': clearCookie }, req);
     }
 
     /* ==================== PUBLIC ROUTES ==================== */
     if (method === 'GET' && pathname === '/api/health') {
       return sendJson(res, 200, {
         ok: true,
+        mode: env.NODE_ENV,
         db: 'sqlite',
         auth: 'rbac-sessions',
         paymentProvider: payments.PROVIDER,
@@ -215,8 +334,9 @@ async function handleApi(req, res, urlObj) {
           orders: store.getAllOrders().length,
           payments: store.getAllPayments().length,
           leads: store.getAllLeads().length,
+          municipalityChecks: store.getAllMunicipalityChecks().length,
         },
-      });
+      }, null, req);
     }
 
     if (method === 'GET' && pathname === '/api/public/bootstrap') {
@@ -341,7 +461,9 @@ async function handleApi(req, res, urlObj) {
         customerCity,
       });
 
-      const baseUrl = `${req.headers['x-forwarded-proto'] || 'http'}://${req.headers.host || 'localhost:' + PORT}`;
+      const baseUrl =
+        env.PUBLIC_BASE_URL ||
+        `${req.headers['x-forwarded-proto'] || 'http'}://${req.headers.host || 'localhost:' + PORT}`;
       const gw = await payments.initializeGatewayPayment(paymentRec, baseUrl);
       const savedPayment = store.updatePaymentProviderRef(paymentRec.id, gw.provider, gw.providerRef);
 
@@ -511,11 +633,14 @@ async function handleApi(req, res, urlObj) {
     if (method === 'GET' && pathname === '/api/municipality/checks/export.csv') {
       if (!requireStaff(req, res, ['admin', 'engineer', 'mairie'])) return;
       const csv = store.exportMunicipalityChecksCsv();
-      res.writeHead(200, {
-        'Content-Type': 'text/csv; charset=utf-8',
-        'Content-Disposition': 'attachment; filename="sidicam-journal-controles-mairie.csv"',
-        'Cache-Control': 'no-store',
-      });
+      res.writeHead(
+        200,
+        applySecurityHeaders(req, {
+          'Content-Type': 'text/csv; charset=utf-8',
+          'Content-Disposition': 'attachment; filename="sidicam-journal-controles-mairie.csv"',
+          'Cache-Control': 'no-store',
+        })
+      );
       res.end(csv);
       return;
     }
@@ -711,17 +836,21 @@ async function handleApi(req, res, urlObj) {
         return sendJson(res, 404, { error: 'Livrable introuvable.' });
       }
       const ext = path.extname(fullPath).toLowerCase();
-      res.writeHead(200, {
-        'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
-        'Content-Disposition': `attachment; filename="${filename}"`,
-      });
+      res.writeHead(
+        200,
+        applySecurityHeaders(req, {
+          'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+          'Content-Disposition': `attachment; filename="${filename}"`,
+          'Cache-Control': 'private, no-store',
+        })
+      );
       return fs.createReadStream(fullPath).pipe(res);
     }
 
-    return sendJson(res, 404, { error: 'Endpoint API introuvable.' });
+    return sendJson(res, 404, { error: 'Endpoint API introuvable.' }, null, req);
   } catch (err) {
     console.error('[API Error]', method, pathname, err.message);
-    return sendJson(res, 500, { error: err.message || 'Erreur serveur interne.' });
+    return sendJson(res, 500, { error: err.message || 'Erreur serveur interne.' }, null, req);
   }
 }
 
@@ -735,31 +864,36 @@ const server = http.createServer((req, res) => {
 
   const filePath = resolveStaticFilePath(urlObj.pathname);
   if (!filePath) {
-    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.writeHead(403, applySecurityHeaders(req, { 'Content-Type': 'text/plain; charset=utf-8' }));
     res.end('403 Forbidden');
     return;
   }
 
   fs.stat(filePath, (err, stats) => {
     if (err || !stats.isFile()) {
-      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.writeHead(404, applySecurityHeaders(req, { 'Content-Type': 'text/plain; charset=utf-8' }));
       res.end('404 Not Found');
       return;
     }
 
     const ext = path.extname(filePath).toLowerCase();
     const contentType = MIME_TYPES[ext] || 'application/octet-stream';
-    res.writeHead(200, {
-      'Content-Type': contentType,
-      'Cache-Control': 'no-cache',
-    });
+    res.writeHead(
+      200,
+      applySecurityHeaders(req, {
+        'Content-Type': contentType,
+        'Cache-Control': 'no-cache',
+      })
+    );
     fs.createReadStream(filePath).pipe(res);
   });
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`SIDI-CAM serveur API + SQLite + Auth/RBAC démarré sur http://localhost:${PORT}`);
+  const displayUrl = env.PUBLIC_BASE_URL || `http://${HOST}:${PORT}`;
+  console.log(`SIDI-CAM serveur API + SQLite + Auth/RBAC démarré (${env.NODE_ENV}) sur http://${HOST}:${PORT}`);
+  console.log(`  - URL publique     : ${displayUrl}`);
   console.log(`  - Base SQLite      : ${store.DB_PATH}`);
-  console.log(`  - Catalogue public : http://localhost:${PORT}/`);
-  console.log(`  - Back-Office Admin: http://localhost:${PORT}/admin.html`);
+  console.log(`  - Vérificateur QR  : ${displayUrl}/verify.html`);
+  console.log(`  - Back-Office Admin: ${displayUrl}/admin.html`);
 });

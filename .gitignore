@@ -15,6 +15,9 @@ data/*.sqlite*
 # Fichiers téléversés à l'exécution & livrables privés clients
 uploads/
 
+# Sauvegardes locales (SQLite + uploads)
+backups/
+
 # Dossiers de travail locaux & pièces sources non référencées par le code
 2- Corrections/
 3- Public/
