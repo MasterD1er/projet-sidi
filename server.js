@@ -12,6 +12,7 @@ const crypto = require('crypto');
 const store = require('./backend/db');
 const auth = require('./backend/auth');
 const payments = require('./backend/payments');
+const notifications = require('./backend/notifications');
 
 const ROOT_DIR = __dirname;
 const HOST = process.env.HOST || '127.0.0.1';
@@ -69,6 +70,76 @@ function isHttpsRequest(req) {
     .trim()
     .toLowerCase();
   return proto === 'https' || Boolean(req && req.socket && req.socket.encrypted);
+}
+
+function resolveBaseUrl(req) {
+  if (env.PUBLIC_BASE_URL) return env.PUBLIC_BASE_URL;
+  const proto = isHttpsRequest(req) ? 'https' : 'http';
+  return `${proto}://${(req && req.headers && req.headers.host) || 'localhost:' + PORT}`;
+}
+
+async function triggerPaymentConfirmedNotifications(payment, req) {
+  if (!payment || payment.status !== 'paid') return { logs: [], waShareUrl: '' };
+  const existingLogs = store.getNotificationsForPayment(payment.id);
+  const baseUrl = resolveBaseUrl(req);
+  const primaryOrder = (payment.orders && payment.orders[0]) || {
+    id: (payment.orderIds && payment.orderIds[0]) || payment.id,
+    planName: 'Dossier SIDI-CAM',
+    status: 'Payé',
+  };
+
+  if (existingLogs.length > 0) {
+    const built = notifications.buildNotificationMessages({
+      type: 'payment_confirmed',
+      paymentId: payment.id,
+      receiptNumber: payment.receiptNumber,
+      orderId: primaryOrder.id,
+      planName: primaryOrder.planName,
+      customerName: payment.customerName,
+      customerCity: payment.customerCity,
+      amount: payment.amount,
+      channelLabel: payments.getChannelLabel(payment.channel),
+      status: primaryOrder.status,
+      baseUrl,
+    });
+    return {
+      logs: existingLogs,
+      waShareUrl: notifications.buildWhatsAppShareUrl(payment.customerPhone, built.whatsappText),
+    };
+  }
+
+  const dispatched = await notifications.dispatchOrderNotification({
+    type: 'payment_confirmed',
+    paymentId: payment.id,
+    receiptNumber: payment.receiptNumber,
+    orderId: primaryOrder.id,
+    planName: primaryOrder.planName,
+    customerName: payment.customerName,
+    customerEmail: payment.customerEmail,
+    customerPhone: payment.customerPhone,
+    customerCity: payment.customerCity,
+    amount: payment.amount,
+    channelLabel: payments.getChannelLabel(payment.channel),
+    status: primaryOrder.status,
+    baseUrl,
+  });
+
+  const savedLogs = dispatched.dispatches.map((d) =>
+    store.recordNotificationLog({
+      eventType: 'payment_confirmed',
+      orderId: primaryOrder.id,
+      paymentId: payment.id,
+      channel: d.channel,
+      recipient: d.recipient,
+      subject: d.subject,
+      status: d.status,
+      provider: d.provider,
+      detail: d.detail,
+      waLink: d.waLink,
+    })
+  );
+
+  return { logs: savedLogs, waShareUrl: dispatched.waShareUrl };
 }
 
 function applySecurityHeaders(req, headers) {
@@ -461,9 +532,7 @@ async function handleApi(req, res, urlObj) {
         customerCity,
       });
 
-      const baseUrl =
-        env.PUBLIC_BASE_URL ||
-        `${req.headers['x-forwarded-proto'] || 'http'}://${req.headers.host || 'localhost:' + PORT}`;
+      const baseUrl = resolveBaseUrl(req);
       const gw = await payments.initializeGatewayPayment(paymentRec, baseUrl);
       const savedPayment = store.updatePaymentProviderRef(paymentRec.id, gw.provider, gw.providerRef);
 
@@ -477,50 +546,73 @@ async function handleApi(req, res, urlObj) {
         channelLabel,
         provider: gw.provider,
         checkoutUrl: gw.checkoutUrl,
-      });
+      }, null, req);
     }
 
     if (method === 'POST' && pathname === '/api/payments/webhook') {
       const rawBody = await readRawBody(req);
-      const sig = req.headers['x-sidicam-signature'] || req.headers['x-notch-signature'] || '';
-      if (!payments.verifyWebhookSignature(rawBody, sig)) {
-        return sendJson(res, 401, { error: 'Signature webhook invalide.' });
-      }
-      let payload;
+      let parsed;
       try {
-        payload = JSON.parse(rawBody || '{}');
+        parsed = await payments.parseAndVerifyIncomingWebhook(req, rawBody);
       } catch (_) {
-        return sendJson(res, 400, { error: 'Payload webhook JSON invalide.' });
+        return sendJson(res, 400, { error: 'Payload webhook invalide.' }, null, req);
       }
-      const paymentId = payload.paymentId || payload.reference || payload.data?.reference;
-      const outcome = payload.status || payload.outcome || payload.data?.status || 'failed';
-      const channelCode = payload.channel || payload.data?.channel;
-      if (!paymentId) {
-        return sendJson(res, 400, { error: 'Référence paiement manquante.' });
+      if (!parsed.ok) {
+        return sendJson(res, parsed.status || 401, { error: parsed.error }, null, req);
       }
-      const updated = store.applyPaymentWebhook(paymentId, outcome, {
-        channel: channelCode,
-        channelLabel: channelCode ? payments.getChannelLabel(channelCode) : null,
-        providerRef: payload.providerRef || payload.data?.merchant_reference || '',
+      const updated = store.applyPaymentWebhook(parsed.paymentId, parsed.outcome, {
+        channel: parsed.channel,
+        channelLabel: parsed.channel ? payments.getChannelLabel(parsed.channel) : null,
+        providerRef: parsed.providerRef || '',
       });
       if (!updated) {
-        return sendJson(res, 404, { error: 'Transaction introuvable.' });
+        return sendJson(res, 404, { error: 'Transaction introuvable.' }, null, req);
       }
-      return sendJson(res, 200, { ok: true, payment: updated });
+      const notifRes =
+        updated.status === 'paid'
+          ? await triggerPaymentConfirmedNotifications(updated, req)
+          : { logs: [], waShareUrl: '' };
+      return sendJson(res, 200, {
+        ok: true,
+        provider: parsed.provider,
+        payment: updated,
+        notifications: notifRes.logs,
+      }, null, req);
     }
 
     if (method === 'GET' && pathname.startsWith('/api/payments/') && !pathname.endsWith('/sandbox-complete')) {
       const id = decodeURIComponent(pathname.slice('/api/payments/'.length));
-      const payment = store.getPaymentById(id);
+      let payment = store.getPaymentById(id);
       if (!payment) {
-        return sendJson(res, 404, { error: 'Transaction de paiement introuvable.' });
+        return sendJson(res, 404, { error: 'Transaction de paiement introuvable.' }, null, req);
       }
+      // Réconciliation serveur-à-serveur automatique au retour NotchPay / CinetPay si encore pending
+      if (payment.status === 'pending' && payment.provider !== 'sandbox') {
+        try {
+          const check = await payments.verifyGatewayTransaction(payment.id, payment.provider);
+          if (check.verified && check.outcome !== 'pending') {
+            payment =
+              store.applyPaymentWebhook(payment.id, check.outcome, {
+                channel: check.channel,
+                channelLabel: check.channel ? payments.getChannelLabel(check.channel) : null,
+                providerRef: check.providerRef,
+              }) || payment;
+          }
+        } catch (_) {}
+      }
+      const notifInfo =
+        payment.status === 'paid'
+          ? await triggerPaymentConfirmedNotifications(payment, req)
+          : { logs: store.getNotificationsForPayment(payment.id), waShareUrl: '' };
+
       return sendJson(res, 200, {
         payment: Object.assign({}, payment, {
           channelLabel: payments.getChannelLabel(payment.channel),
           isSandbox: payment.provider === 'sandbox',
+          notifications: notifInfo.logs,
+          whatsappShareUrl: notifInfo.waShareUrl,
         }),
-      });
+      }, null, req);
     }
 
     if (method === 'POST' && pathname.startsWith('/api/payments/') && pathname.endsWith('/sandbox-complete')) {
@@ -529,10 +621,10 @@ async function handleApi(req, res, urlObj) {
       );
       const existing = store.getPaymentById(id);
       if (!existing) {
-        return sendJson(res, 404, { error: 'Transaction introuvable.' });
+        return sendJson(res, 404, { error: 'Transaction introuvable.' }, null, req);
       }
       if (existing.provider !== 'sandbox') {
-        return sendJson(res, 403, { error: 'Simulation désactivée en mode production.' });
+        return sendJson(res, 403, { error: 'Simulation désactivée en mode production.' }, null, req);
       }
       const body = await readJsonBody(req);
       const outcome = body.outcome || 'paid';
@@ -547,7 +639,7 @@ async function handleApi(req, res, urlObj) {
       });
       const signature = payments.signWebhookPayload(webhookPayload);
       if (!payments.verifyWebhookSignature(webhookPayload, signature)) {
-        return sendJson(res, 500, { error: 'Échec vérification signature interne.' });
+        return sendJson(res, 500, { error: 'Échec vérification signature interne.' }, null, req);
       }
 
       const updated = store.applyPaymentWebhook(existing.id, outcome, {
@@ -555,14 +647,21 @@ async function handleApi(req, res, urlObj) {
         channelLabel: payments.getChannelLabel(channel),
         providerRef: JSON.parse(webhookPayload).providerRef,
       });
+      const notifInfo =
+        updated && updated.status === 'paid'
+          ? await triggerPaymentConfirmedNotifications(updated, req)
+          : { logs: [], waShareUrl: '' };
+
       return sendJson(res, 200, {
         ok: true,
         webhookVerified: true,
         payment: Object.assign({}, updated, {
           channelLabel: payments.getChannelLabel(updated.channel),
           isSandbox: true,
+          notifications: notifInfo.logs,
+          whatsappShareUrl: notifInfo.waShareUrl,
         }),
-      });
+      }, null, req);
     }
 
     /* ==================== PROTECTED ADMIN & MAIRIE BOOTSTRAP ==================== */
@@ -599,6 +698,7 @@ async function handleApi(req, res, urlObj) {
         leads: isAdmin ? store.getAllLeads() : [],
         staffAccounts: isAdmin ? store.listStaffAccounts() : [],
         municipalityChecks: store.getAllMunicipalityChecks(),
+        notificationLogs: isMairie ? [] : store.getAllNotificationLogs(),
         engineers: store.ENGINEERS_ONIGC,
       });
     }
@@ -717,6 +817,52 @@ async function handleApi(req, res, urlObj) {
       }
       const created = store.createOrder(body);
       return sendJson(res, 201, { order: created, ref: created.id });
+    }
+
+    if (method === 'POST' && pathname.startsWith('/api/orders/') && pathname.endsWith('/notify')) {
+      if (!requireStaff(req, res, ['admin', 'engineer'])) return;
+      const id = decodeURIComponent(
+        pathname.slice('/api/orders/'.length, pathname.length - '/notify'.length)
+      );
+      const order = store.getOrderById(id);
+      if (!order) {
+        return sendJson(res, 404, { error: 'Commande introuvable.' }, null, req);
+      }
+      const eventType = order.status === 'Livré' ? 'order_delivered' : 'payment_confirmed';
+      const dispatched = await notifications.dispatchOrderNotification({
+        type: eventType,
+        paymentId: '',
+        receiptNumber: '',
+        orderId: order.id,
+        planName: order.planName,
+        customerName: order.client,
+        customerEmail: order.email,
+        customerPhone: order.phone,
+        customerCity: order.city,
+        amount: order.amount,
+        channelLabel: order.payment,
+        status: order.status,
+        baseUrl: resolveBaseUrl(req),
+      });
+      const savedLogs = dispatched.dispatches.map((d) =>
+        store.recordNotificationLog({
+          eventType,
+          orderId: order.id,
+          paymentId: '',
+          channel: d.channel,
+          recipient: d.recipient,
+          subject: d.subject,
+          status: d.status,
+          provider: d.provider,
+          detail: d.detail,
+          waLink: d.waLink,
+        })
+      );
+      return sendJson(res, 200, {
+        ok: true,
+        logs: savedLogs,
+        whatsappShareUrl: dispatched.waShareUrl,
+      }, null, req);
     }
 
     if (method === 'PATCH' && pathname.startsWith('/api/orders/')) {

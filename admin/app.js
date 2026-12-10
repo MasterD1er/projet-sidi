@@ -68,6 +68,7 @@
     const [users, setUsers] = useState(INITIAL_USERS);
     const [leads, setLeads] = useState([]);
     const [municipalityChecks, setMunicipalityChecks] = useState([]);
+    const [notificationLogs, setNotificationLogs] = useState([]);
     const [editingProject, setEditingProject] = useState(null);
     const [highlightedOrderId, setHighlightedOrderId] = useState(null);
     const [toast, setToast] = useState('');
@@ -95,6 +96,7 @@
         setUsers(data.users || []);
         setLeads(data.leads || []);
         setMunicipalityChecks(data.municipalityChecks || []);
+        setNotificationLogs(data.notificationLogs || []);
         setApiConnected(true);
         if (showNotice) notify('Données synchronisées avec SQLite.');
       } catch (err) {
@@ -173,6 +175,23 @@
         notify(`Contrôle ${data.check.id} enregistré (${data.check.verdict}).${warn}`);
       }
       return data;
+    }
+
+    async function handleNotifyOrder(orderId) {
+      try {
+        const data = await apiRequest(`/api/orders/${encodeURIComponent(orderId)}/notify`, {
+          method: 'POST',
+        });
+        if (Array.isArray(data.logs) && data.logs.length > 0) {
+          setNotificationLogs((prev) => [...data.logs, ...prev]);
+        }
+        const channels = (data.logs || []).map((l) => (l.channel === 'whatsapp' ? 'WhatsApp' : 'Email')).join(' & ');
+        notify(`Notification ${channels || 'client'} déclenchée pour ${orderId}.`);
+        return data;
+      } catch (err) {
+        notify('Erreur notification client : ' + err.message);
+        return null;
+      }
     }
 
     function handleNewProject() {
@@ -420,7 +439,9 @@
             html`<${OrdersView}
               orders=${orders}
               payments=${payments}
+              notificationLogs=${notificationLogs}
               onUpdateStatus=${handleUpdateOrderStatus}
+              onNotifyOrder=${handleNotifyOrder}
               highlightedOrderId=${highlightedOrderId}
             />`}
 

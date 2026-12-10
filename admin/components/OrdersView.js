@@ -7,12 +7,28 @@
   const { useState } = global.React;
   const { html, DualPrice, ORDER_STATUSES, enrichFcfaText } = global.SIDICAM_ADMIN;
 
-  function OrdersView({ orders, payments, onUpdateStatus, highlightedOrderId }) {
+  function OrdersView({ orders, payments, notificationLogs, onUpdateStatus, onNotifyOrder, highlightedOrderId }) {
     const [statusFilter, setStatusFilter] = useState('all');
+    const [notifyingId, setNotifyingId] = useState('');
     const safePayments = Array.isArray(payments) ? payments : [];
+    const safeNotifs = Array.isArray(notificationLogs) ? notificationLogs : [];
 
     function findPaymentForOrder(orderId) {
       return safePayments.find((p) => Array.isArray(p.orderIds) && p.orderIds.includes(orderId));
+    }
+
+    function findNotificationsForOrder(orderId) {
+      return safeNotifs.filter((n) => n.orderId === orderId);
+    }
+
+    async function handleClickNotify(orderId) {
+      if (typeof onNotifyOrder !== 'function') return;
+      setNotifyingId(orderId);
+      try {
+        await onNotifyOrder(orderId);
+      } finally {
+        setNotifyingId('');
+      }
     }
 
     const filtered = orders.filter((o) => (statusFilter === 'all' ? true : o.status === statusFilter));
@@ -108,6 +124,38 @@
                       <${DualPrice} amount=${order.amount} stacked=${true} />
                     </div>
                     <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
+                      ${(() => {
+                        const ordNotifs = findNotificationsForOrder(order.id);
+                        const waEntry = ordNotifs.find((n) => n.waLink);
+                        return html`
+                          ${typeof onNotifyOrder === 'function' &&
+                          html`
+                            <button
+                              type="button"
+                              disabled=${notifyingId === order.id}
+                              onClick=${() => handleClickNotify(order.id)}
+                              className="px-2.5 py-1 rounded border border-[#042e38]/25 bg-white text-[11px] font-semibold text-[#042e38] hover:border-[#3d879b] transition disabled:opacity-60"
+                            >
+                              ${notifyingId === order.id
+                                ? 'Envoi...'
+                                : ordNotifs.length > 0
+                                ? `✉ Renotifier (${ordNotifs.length})`
+                                : '✉ Notifier client'}
+                            </button>
+                          `}
+                          ${waEntry &&
+                          html`
+                            <a
+                              href=${waEntry.waLink}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="px-2.5 py-1 rounded bg-[#042e38] text-white text-[11px] font-semibold hover:bg-[#3d879b] transition"
+                            >
+                              WhatsApp ↗
+                            </a>
+                          `}
+                        `;
+                      })()}
                       <a
                         href=${`verify.html?order=${encodeURIComponent(order.id)}`}
                         target="_blank"

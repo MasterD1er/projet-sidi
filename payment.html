@@ -253,9 +253,27 @@
                 Conservez votre référence commande (<strong>${esc(primaryOrderRef)}</strong>) pour suivre la livraison numérique de votre dossier (PDF, DWG, Note de calcul validation ONIGC / validation ONAC &amp; DQE) sous 48h–72h ouvrées.
               </p>
 
+              ${(() => {
+                const logs = Array.isArray(payment.notifications) ? payment.notifications : [];
+                if (logs.length === 0) return '';
+                const tags = logs
+                  .map((n) => {
+                    const ch = n.channel === 'whatsapp' ? 'WhatsApp' : 'Email';
+                    const st = n.status === 'sent' ? 'Envoyé' : n.status === 'simulated' ? 'Prêt / Journalisé' : 'En attente';
+                    return `<span style="display:inline-block;padding:3px 9px;border-radius:999px;background:#ffffff;border:1px solid rgba(4,46,56,0.2);color:var(--md-anthracite-blue);font-size:0.74rem;font-weight:700;">✓ ${esc(ch)} (${esc(st)})</span>`;
+                  })
+                  .join(' ');
+                return `
+                  <div class="no-print" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;border-radius:7px;background:rgba(61,135,155,0.09);border:1px solid rgba(61,135,155,0.3);font-size:0.78rem;color:var(--md-anthracite-blue);">
+                    <strong>Notifications client :</strong> ${tags}
+                  </div>
+                `;
+              })()}
+
               <div class="no-print-actions">
                 <button type="button" class="btn btn-primary" onclick="window.print()">🖨️ Imprimer / Enregistrer le reçu PDF</button>
                 <a href="verify.html?order=${encodeURIComponent(primaryOrderRef)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">Certificat &amp; QR Mairie ↗</a>
+                ${payment.whatsappShareUrl ? `<a href="${esc(payment.whatsappShareUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline">Partager reçu WhatsApp ↗</a>` : ''}
                 <a href="${trackUrl}" class="btn btn-outline">Suivre ma commande →</a>
                 <a href="index.html#catalogue" class="btn btn-outline">Retour au catalogue</a>
               </div>

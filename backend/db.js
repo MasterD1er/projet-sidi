@@ -208,6 +208,21 @@ function initSchema() {
       onigc_validated INTEGER NOT NULL DEFAULT 0,
       onac_validated INTEGER NOT NULL DEFAULT 0
     );
+
+    CREATE TABLE IF NOT EXISTS notification_logs (
+      id TEXT PRIMARY KEY,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      event_type TEXT NOT NULL DEFAULT 'payment_confirmed',
+      order_id TEXT DEFAULT '',
+      payment_id TEXT DEFAULT '',
+      channel TEXT NOT NULL,
+      recipient TEXT NOT NULL,
+      subject TEXT DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'simulated',
+      provider TEXT DEFAULT '',
+      detail TEXT DEFAULT '',
+      wa_link TEXT DEFAULT ''
+    );
   `);
 }
 
@@ -775,6 +790,80 @@ function rowToOrder(row) {
 
 function getAllOrders() {
   return db.prepare('SELECT * FROM orders ORDER BY created_at DESC, id DESC').all().map(rowToOrder);
+}
+
+function getOrderById(id) {
+  const row = db.prepare('SELECT * FROM orders WHERE id = ?').get(id);
+  return row ? rowToOrder(row) : null;
+}
+
+/* ==================== JOURNAL NOTIFICATIONS (EMAIL / WHATSAPP) ==================== */
+
+function rowToNotificationLog(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    createdAt: row.created_at,
+    eventType: row.event_type || 'payment_confirmed',
+    orderId: row.order_id || '',
+    paymentId: row.payment_id || '',
+    channel: row.channel,
+    recipient: row.recipient,
+    subject: row.subject || '',
+    status: row.status || 'simulated',
+    provider: row.provider || '',
+    detail: row.detail || '',
+    waLink: row.wa_link || '',
+  };
+}
+
+function recordNotificationLog(entry) {
+  const yyyy = new Date().getFullYear();
+  const id = `NTF-${yyyy}-${Math.floor(1000 + Math.random() * 9000)}${Date.now().toString().slice(-3)}`;
+  const createdAt = new Date().toISOString();
+  db.prepare(`
+    INSERT INTO notification_logs (
+      id, created_at, event_type, order_id, payment_id,
+      channel, recipient, subject, status, provider, detail, wa_link
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    id,
+    createdAt,
+    String(entry.eventType || 'payment_confirmed'),
+    String(entry.orderId || ''),
+    String(entry.paymentId || ''),
+    String(entry.channel || 'email'),
+    String(entry.recipient || ''),
+    String(entry.subject || ''),
+    String(entry.status || 'simulated'),
+    String(entry.provider || ''),
+    String(entry.detail || ''),
+    String(entry.waLink || '')
+  );
+  return rowToNotificationLog(db.prepare('SELECT * FROM notification_logs WHERE id = ?').get(id));
+}
+
+function getAllNotificationLogs() {
+  return db
+    .prepare('SELECT * FROM notification_logs ORDER BY created_at DESC, id DESC LIMIT 200')
+    .all()
+    .map(rowToNotificationLog);
+}
+
+function getNotificationsForPayment(paymentId) {
+  if (!paymentId) return [];
+  return db
+    .prepare('SELECT * FROM notification_logs WHERE payment_id = ? ORDER BY created_at DESC, id DESC')
+    .all(paymentId)
+    .map(rowToNotificationLog);
+}
+
+function getNotificationsForOrder(orderId) {
+  if (!orderId) return [];
+  return db
+    .prepare('SELECT * FROM notification_logs WHERE order_id = ? ORDER BY created_at DESC, id DESC')
+    .all(orderId)
+    .map(rowToNotificationLog);
 }
 
 function createOrder(payload) {
@@ -1367,8 +1456,13 @@ module.exports = {
   upsertProject,
   deleteProject,
   getAllOrders,
+  getOrderById,
   createOrder,
   updateOrderStatus,
+  recordNotificationLog,
+  getAllNotificationLogs,
+  getNotificationsForPayment,
+  getNotificationsForOrder,
   createPaymentRecord,
   updatePaymentProviderRef,
   getPaymentById,
