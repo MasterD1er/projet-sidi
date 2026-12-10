@@ -12,7 +12,7 @@
     { id: 'projects', label: 'Catalogue des Projets', sub: 'Liste & Édition 6 onglets', roles: ['admin', 'engineer'] },
     { id: 'orders', label: `Commandes & ${MODULE_NAMES.flexPlan}`, sub: 'Suivi & Livraisons', roles: ['admin', 'engineer'] },
     { id: 'pricing', label: 'Référentiel Prix & Simulateur', sub: 'Matériaux FCFA / USD', roles: ['admin'] },
-    { id: 'qr', label: MODULE_NAMES.municipalityVerifier, sub: 'Registre QR Code', roles: ['admin', 'engineer'] },
+    { id: 'qr', label: MODULE_NAMES.municipalityVerifier, sub: 'Contrôle QR & Journal Audit', roles: ['admin', 'engineer', 'mairie'] },
     { id: 'users', label: 'Abonnés Pro & Utilisateurs', sub: `B2B · ${MODULE_NAMES.onigcValidation} / ${MODULE_NAMES.onacValidation}`, roles: ['admin'] },
   ];
 
@@ -47,9 +47,11 @@
               </div>
               <div>
                 <div className="font-display text-xl tracking-wider leading-none text-white">
-                  SIDI-CAM <span className="text-[#3d879b]">ADMIN</span>
+                  SIDI-CAM <span className="text-[#3d879b]">${role === 'mairie' ? 'MAIRIE' : 'ADMIN'}</span>
                 </div>
-                <div className="text-[11px] text-white/70 mt-1">Master Design SARL · Yaoundé</div>
+                <div className="text-[11px] text-white/70 mt-1">
+                  ${role === 'mairie' ? (currentUser && currentUser.onigcReg) || 'Guichet Permis de Bâtir' : 'Master Design SARL · Yaoundé'}
+                </div>
               </div>
             </div>
 
@@ -72,6 +74,8 @@
                   ? counts.projects
                   : item.id === 'orders'
                   ? counts.flexPending
+                  : item.id === 'qr'
+                  ? counts.municipalityChecks
                   : null;
               return html`
                 <button
@@ -112,7 +116,7 @@
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold text-white truncate">${currentUser.name}</span>
                   <span className="px-1.5 py-0.5 rounded bg-[#3d879b] text-[10px] font-bold uppercase text-white shrink-0">
-                    ${currentUser.role === 'admin' ? 'Admin' : 'ONIGC'}
+                    ${currentUser.role === 'admin' ? 'Admin' : currentUser.role === 'mairie' ? 'Mairie' : 'ONIGC'}
                   </span>
                 </div>
                 <div className="text-[11px] text-white/65 truncate mt-0.5">${currentUser.email}</div>

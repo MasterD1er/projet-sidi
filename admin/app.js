@@ -66,6 +66,7 @@
     const [pricing, setPricing] = useState(INITIAL_PRICING);
     const [users, setUsers] = useState(INITIAL_USERS);
     const [leads, setLeads] = useState([]);
+    const [municipalityChecks, setMunicipalityChecks] = useState([]);
     const [editingProject, setEditingProject] = useState(null);
     const [highlightedOrderId, setHighlightedOrderId] = useState(null);
     const [toast, setToast] = useState('');
@@ -82,13 +83,17 @@
       setLoading(true);
       try {
         const data = await apiRequest('/api/admin/bootstrap');
-        if (data.user) setCurrentUser(data.user);
+        if (data.user) {
+          setCurrentUser(data.user);
+          if (data.user.role === 'mairie') setActiveView('qr');
+        }
         setProjects(data.projects || []);
         setOrders(data.orders || []);
         setPayments(data.payments || []);
         setPricing(data.pricing || INITIAL_PRICING);
         setUsers(data.users || []);
         setLeads(data.leads || []);
+        setMunicipalityChecks(data.municipalityChecks || []);
         setApiConnected(true);
         if (showNotice) notify('Données synchronisées avec SQLite.');
       } catch (err) {
@@ -121,7 +126,7 @@
 
     async function handleLoginSuccess(user) {
       setCurrentUser(user);
-      setActiveView('dashboard');
+      setActiveView(user && user.role === 'mairie' ? 'qr' : 'dashboard');
       await loadFromApi(false);
       notify(`Bienvenue, ${user.name}.`);
     }
@@ -136,14 +141,36 @@
     }
 
     function handleSelectView(viewId) {
-      const isAdmin = currentUser && currentUser.role === 'admin';
-      if (!isAdmin && (viewId === 'pricing' || viewId === 'users')) {
+      const role = currentUser && currentUser.role;
+      if (role === 'mairie' && viewId !== 'qr') {
+        notify('Accès Agent Mairie limité au module Vérificateur Mairie.');
+        setActiveView('qr');
+        return;
+      }
+      if (role !== 'admin' && (viewId === 'pricing' || viewId === 'users')) {
         notify('Section réservée aux administrateurs Master Design.');
         return;
       }
       setActiveView(viewId);
       if (viewId !== 'projects') setEditingProject(null);
       if (viewId !== 'orders') setHighlightedOrderId(null);
+    }
+
+    async function handleRecordMunicipalityCheck(payload) {
+      const data = await apiRequest('/api/municipality/checks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (data.check) {
+        setMunicipalityChecks((prev) => [data.check, ...prev]);
+        const warn =
+          data.auditSummary && data.auditSummary.duplicateOrderWarning
+            ? ' ⚠ Alerte : commande déjà utilisée sur un autre dossier de permis !'
+            : '';
+        notify(`Contrôle ${data.check.id} enregistré (${data.check.verdict}).${warn}`);
+      }
+      return data;
     }
 
     function handleNewProject() {
@@ -297,9 +324,11 @@
     }
 
     const isAdmin = currentUser.role === 'admin';
+    const isMairie = currentUser.role === 'mairie';
     const counts = {
       projects: projects.length,
       flexPending: orders.filter((o) => o.status === 'En modification').length,
+      municipalityChecks: municipalityChecks.length,
     };
 
     return html`
@@ -364,6 +393,7 @@
 
           <main className="flex-1 p-5 sm:p-8 max-w-7xl w-full mx-auto">
             ${activeView === 'dashboard' &&
+            !isMairie &&
             html`<${DashboardView}
               projects=${projects}
               orders=${orders}
@@ -374,6 +404,7 @@
             />`}
 
             ${activeView === 'projects' &&
+            !isMairie &&
             html`<${ProjectsView}
               projects=${projects}
               editingProject=${editingProject}
@@ -383,6 +414,7 @@
             />`}
 
             ${activeView === 'orders' &&
+            !isMairie &&
             html`<${OrdersView}
               orders=${orders}
               payments=${payments}
@@ -400,7 +432,13 @@
             />`}
 
             ${activeView === 'qr' &&
-            html`<${QrRegistryView} projects=${projects} />`}
+            html`<${QrRegistryView}
+              projects=${projects}
+              orders=${orders}
+              municipalityChecks=${municipalityChecks}
+              currentUser=${currentUser}
+              onRecordCheck=${handleRecordMunicipalityCheck}
+            />`}
 
             ${activeView === 'users' &&
             isAdmin &&

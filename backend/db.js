@@ -24,6 +24,7 @@ const {
   DELIVERABLE_LABELS,
   ORDER_STATUSES,
   LEAD_STATUSES,
+  MUNICIPALITY_VERDICTS,
   ENGINEERS_ONIGC,
   SEED_PROJECTS,
   SEED_ORDERS,
@@ -186,6 +187,26 @@ function initSchema() {
       receipt_number TEXT DEFAULT '',
       paid_at TEXT DEFAULT '',
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS municipality_checks (
+      id TEXT PRIMARY KEY,
+      checked_at TEXT NOT NULL DEFAULT (datetime('now')),
+      municipality TEXT NOT NULL DEFAULT 'Mairie de Yaoundé 5e',
+      agent_id TEXT DEFAULT '',
+      agent_name TEXT NOT NULL DEFAULT '',
+      agent_role TEXT NOT NULL DEFAULT 'mairie',
+      qr_code_id TEXT NOT NULL,
+      project_id TEXT NOT NULL,
+      project_name TEXT NOT NULL,
+      order_id TEXT DEFAULT '',
+      applicant_name TEXT DEFAULT '',
+      permit_ref TEXT DEFAULT '',
+      verdict TEXT NOT NULL DEFAULT 'Conforme',
+      notes TEXT DEFAULT '',
+      fingerprint TEXT DEFAULT '',
+      onigc_validated INTEGER NOT NULL DEFAULT 0,
+      onac_validated INTEGER NOT NULL DEFAULT 0
     );
   `);
 }
@@ -472,12 +493,18 @@ function verifyCertificateByCode(rawCode, rawOrderRef) {
       present: true,
     }));
 
+  const municipalityAudit = getMunicipalityAuditSummary(
+    proj.qrCodeId,
+    linkedOrder ? linkedOrder.id : ''
+  );
+
   return {
     verified: true,
     status: isCertified ? 'CERTIFIED' : 'PENDING_VALIDATION',
     qrCodeId: proj.qrCodeId,
     fingerprint,
     checkedAt: new Date().toISOString(),
+    municipalityAudit,
     project: {
       id: proj.id,
       name: proj.name,
@@ -531,6 +558,199 @@ function verifyCertificateByCode(rawCode, rawOrderRef) {
 function deleteProject(id) {
   const res = db.prepare('DELETE FROM projects WHERE id = ?').run(id);
   return res.changes > 0;
+}
+
+/* ==================== JOURNAL D'AUDIT CONTRÔLES MAIRIE ==================== */
+
+function rowToMunicipalityCheck(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    checkedAt: row.checked_at,
+    municipality: row.municipality || 'Mairie de Yaoundé 5e',
+    agentId: row.agent_id || '',
+    agentName: row.agent_name || '',
+    agentRole: row.agent_role || 'mairie',
+    qrCodeId: row.qr_code_id,
+    projectId: row.project_id,
+    projectName: row.project_name,
+    orderId: row.order_id || '',
+    applicantName: row.applicant_name || '',
+    permitRef: row.permit_ref || '',
+    verdict: row.verdict || 'Conforme',
+    notes: row.notes || '',
+    fingerprint: row.fingerprint || '',
+    onigcValidated: Boolean(row.onigc_validated),
+    onacValidated: Boolean(row.onac_validated),
+  };
+}
+
+function getAllMunicipalityChecks() {
+  return db
+    .prepare('SELECT * FROM municipality_checks ORDER BY checked_at DESC, id DESC')
+    .all()
+    .map(rowToMunicipalityCheck);
+}
+
+function getMunicipalityAuditSummary(qrCodeId, orderId) {
+  const cleanQr = String(qrCodeId || '').trim();
+  const cleanOrder = String(orderId || '').trim();
+
+  const matchingRows = cleanOrder
+    ? db
+        .prepare(
+          'SELECT * FROM municipality_checks WHERE LOWER(order_id) = LOWER(?) OR LOWER(qr_code_id) = LOWER(?) ORDER BY checked_at DESC, id DESC'
+        )
+        .all(cleanOrder, cleanQr)
+    : db
+        .prepare(
+          'SELECT * FROM municipality_checks WHERE LOWER(qr_code_id) = LOWER(?) ORDER BY checked_at DESC, id DESC'
+        )
+        .all(cleanQr);
+
+  const checks = matchingRows.map(rowToMunicipalityCheck);
+  const orderChecks = cleanOrder
+    ? checks.filter((c) => c.orderId.toLowerCase() === cleanOrder.toLowerCase())
+    : [];
+
+  const distinctPermits = Array.from(
+    new Set(
+      orderChecks
+        .map((c) => String(c.permitRef || '').trim().toUpperCase())
+        .filter(Boolean)
+    )
+  );
+  const distinctApplicants = Array.from(
+    new Set(
+      orderChecks
+        .map((c) => String(c.applicantName || '').trim().toLowerCase())
+        .filter(Boolean)
+    )
+  );
+
+  const duplicateOrderWarning =
+    Boolean(cleanOrder) && (distinctPermits.length > 1 || distinctApplicants.length > 1);
+
+  return {
+    totalChecks: checks.length,
+    orderChecksCount: orderChecks.length,
+    distinctPermits,
+    duplicateOrderWarning,
+    lastCheck: checks[0]
+      ? {
+          id: checks[0].id,
+          checkedAt: checks[0].checkedAt,
+          municipality: checks[0].municipality,
+          verdict: checks[0].verdict,
+          permitRef: checks[0].permitRef,
+        }
+      : null,
+  };
+}
+
+function createMunicipalityCheck(payload, staffAccount) {
+  const code = String(payload.code || payload.qrCodeId || payload.projectId || '').trim();
+  const orderRef = String(payload.orderId || '').trim();
+  const verified = verifyCertificateByCode(code, orderRef);
+  if (!verified) return null;
+
+  const verdict = MUNICIPALITY_VERDICTS.includes(payload.verdict)
+    ? payload.verdict
+    : MUNICIPALITY_VERDICTS[0];
+  const municipality =
+    String(payload.municipality || (staffAccount && staffAccount.onigcReg) || 'Mairie de Yaoundé 5e').trim() ||
+    'Mairie de Yaoundé 5e';
+  const permitRef = String(payload.permitRef || '').trim();
+  const applicantName = String(
+    payload.applicantName || (verified.order && verified.order.client) || ''
+  ).trim();
+  const notes = String(payload.notes || '').trim();
+  const yyyy = new Date().getFullYear();
+  const id = `CHK-${yyyy}-${Math.floor(1000 + Math.random() * 9000)}${Date.now().toString().slice(-2)}`;
+  const checkedAt = new Date().toISOString();
+
+  db.prepare(`
+    INSERT INTO municipality_checks (
+      id, checked_at, municipality, agent_id, agent_name, agent_role,
+      qr_code_id, project_id, project_name, order_id, applicant_name,
+      permit_ref, verdict, notes, fingerprint, onigc_validated, onac_validated
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    id,
+    checkedAt,
+    municipality,
+    (staffAccount && staffAccount.id) || '',
+    (staffAccount && staffAccount.name) || 'Agent Mairie',
+    (staffAccount && staffAccount.role) || 'mairie',
+    verified.qrCodeId,
+    verified.project.id,
+    verified.project.name,
+    (verified.order && verified.order.id) || orderRef,
+    applicantName,
+    permitRef,
+    verdict,
+    notes,
+    verified.fingerprint,
+    verified.validations.onigcValidated ? 1 : 0,
+    verified.validations.onacValidated ? 1 : 0
+  );
+
+  const saved = rowToMunicipalityCheck(
+    db.prepare('SELECT * FROM municipality_checks WHERE id = ?').get(id)
+  );
+  const auditSummary = getMunicipalityAuditSummary(saved.qrCodeId, saved.orderId);
+  return { check: saved, auditSummary };
+}
+
+function csvCell(val) {
+  const s = String(val == null ? '' : val).replace(/"/g, '""');
+  return `"${s}"`;
+}
+
+function exportMunicipalityChecksCsv() {
+  const rows = getAllMunicipalityChecks();
+  const header = [
+    'ID Contrôle',
+    'Date / Heure (UTC)',
+    'Mairie / Collectivité',
+    'Agent contrôleur',
+    'N° Dossier Permis',
+    'Code QR',
+    'Réf. Plan',
+    'Nom du Plan',
+    'Réf. Commande',
+    'Maître d’ouvrage',
+    'validation ONIGC',
+    'validation ONAC',
+    'Verdict',
+    'Empreinte SHA-256',
+    'Observations',
+  ];
+  const lines = [header.map(csvCell).join(';')];
+  rows.forEach((r) => {
+    lines.push(
+      [
+        r.id,
+        r.checkedAt,
+        r.municipality,
+        r.agentName,
+        r.permitRef,
+        r.qrCodeId,
+        r.projectId,
+        r.projectName,
+        r.orderId,
+        r.applicantName,
+        r.onigcValidated ? 'Oui' : 'Non',
+        r.onacValidated ? 'Oui' : 'Non',
+        r.verdict,
+        r.fingerprint,
+        r.notes,
+      ]
+        .map(csvCell)
+        .join(';')
+    );
+  });
+  return '\uFEFF' + lines.join('\r\n');
 }
 
 function rowToOrder(row) {
@@ -1074,6 +1294,57 @@ function seedIfEmpty() {
       'Actif'
     );
   }
+
+  // Toujours garantir la présence du compte pilote Agent Mairie (Yaoundé 5e)
+  db.prepare(`
+    INSERT OR IGNORE INTO staff_accounts (id, email, name, role, engineer_id, onigc_reg, password_hash, status)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    'STAFF-MAIRIE-YDE5',
+    'urbanisme@yde5.cm',
+    'M. Alain Essomba — Service Urbanisme',
+    'mairie',
+    '',
+    'Mairie de Yaoundé 5e',
+    auth.hashPassword('Yde5Mairie2026!'),
+    'Actif'
+  );
+
+  // Semer 2 contrôles pilotes initiaux à la Mairie de Yaoundé 5e si le journal est vide
+  const checkCount = db.prepare('SELECT COUNT(*) AS c FROM municipality_checks').get().c;
+  if (checkCount === 0) {
+    const mairieAgent = {
+      id: 'STAFF-MAIRIE-YDE5',
+      name: 'M. Alain Essomba — Service Urbanisme',
+      role: 'mairie',
+      onigcReg: 'Mairie de Yaoundé 5e',
+    };
+    const mimb = getProjectById('MD-MIMB-001');
+    if (mimb) {
+      createMunicipalityCheck(
+        {
+          qrCodeId: mimb.qrCodeId,
+          municipality: 'Mairie de Yaoundé 5e',
+          permitRef: 'PB-YDE5-2026-014',
+          applicantName: 'Famille Nkoa — Lotissement MAETUR Mimboman',
+          verdict: 'Conforme',
+          notes: 'Visas validation ONIGC & validation ONAC conformes, implantation vérifiée sur parcelle 20×15 m.',
+        },
+        mairieAgent
+      );
+    }
+    createMunicipalityCheck(
+      {
+        orderId: 'CMD-2026-841',
+        municipality: 'Mairie de Yaoundé 5e',
+        permitRef: 'PB-YDE5-2026-019',
+        applicantName: 'M. Rodrigue Mbarga',
+        verdict: 'Réserve technique',
+        notes: 'Certificat QR authentique ; attente plan définitif FlexPlan après adaptation pente 8 %.',
+      },
+      mairieAgent
+    );
+  }
 }
 
 initSchema();
@@ -1089,6 +1360,10 @@ module.exports = {
   getPublicProjectDetail,
   getProjectById,
   verifyCertificateByCode,
+  getAllMunicipalityChecks,
+  getMunicipalityAuditSummary,
+  createMunicipalityCheck,
+  exportMunicipalityChecksCsv,
   upsertProject,
   deleteProject,
   getAllOrders,

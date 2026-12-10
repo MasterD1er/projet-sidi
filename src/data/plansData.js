@@ -99,6 +99,8 @@
 
   const LEAD_STATUSES = ['Nouveau', 'Contacté', 'Converti'];
 
+  const MUNICIPALITY_VERDICTS = ['Conforme', 'Réserve technique', 'Anomalie / Rejet'];
+
   /* ==================== 2. VALIDATEURS ONIGC & ONAC ==================== */
   const ENGINEERS_ONIGC = [
     { id: 'eng-1', name: 'Ing. Jean-Marc Etoundi', reg: 'ONIGC N° 0412-GC', order: 'ONIGC', specialty: 'Structures Béton & BTC' },
@@ -982,6 +984,7 @@
     DELIVERABLE_LABELS,
     ORDER_STATUSES,
     LEAD_STATUSES,
+    MUNICIPALITY_VERDICTS,
     ENGINEERS_ONIGC,
     SEED_PROJECTS,
     SEED_ORDERS,

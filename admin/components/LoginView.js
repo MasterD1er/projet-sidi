@@ -126,6 +126,19 @@
                   <div className="text-xs font-bold text-[#042e38]">Ingénieur ONIGC</div>
                   <div className="text-[10px] text-[#6e695e]">Plans, FlexPlan & QR</div>
                 </button>
+                <button
+                  type="button"
+                  onClick=${() => fillAccount('urbanisme@yde5.cm', 'Yde5Mairie2026!')}
+                  className="sm:col-span-2 text-left p-2.5 rounded border border-[#3d879b]/45 bg-[#3d879b]/10 hover:border-[#042e38] transition flex items-center justify-between gap-2"
+                >
+                  <div>
+                    <div className="text-xs font-bold text-[#042e38]">Agent Mairie — Yaoundé 5e (Pilote)</div>
+                    <div className="text-[10px] text-[#6e695e]">Accès dédié Vérificateur Mairie · Journal d’audit & Export CSV</div>
+                  </div>
+                  <span className="px-2 py-0.5 rounded bg-[#042e38] text-white text-[10px] font-bold uppercase shrink-0">
+                    Mairie
+                  </span>
+                </button>
               </div>
             </div>
 

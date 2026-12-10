@@ -443,22 +443,81 @@ async function handleApi(req, res, urlObj) {
       });
     }
 
-    /* ==================== PROTECTED ADMIN BOOTSTRAP ==================== */
+    /* ==================== PROTECTED ADMIN & MAIRIE BOOTSTRAP ==================== */
     if (method === 'GET' && pathname === '/api/admin/bootstrap') {
-      const session = requireStaff(req, res, ['admin', 'engineer']);
+      const session = requireStaff(req, res, ['admin', 'engineer', 'mairie']);
       if (!session) return;
-      const isAdmin = session.account.role === 'admin';
+      const role = session.account.role;
+      const isAdmin = role === 'admin';
+      const isMairie = role === 'mairie';
+      const allProjects = store.getAllProjects();
+      const allOrders = store.getAllOrders();
+
       return sendJson(res, 200, {
         user: session.account,
-        projects: store.getAllProjects(),
-        orders: store.getAllOrders(),
-        payments: store.getAllPayments(),
-        pricing: store.getPricing(),
+        projects: isMairie
+          ? allProjects.filter((p) => p.status === 'publie' || p.onigcValidated || p.onacValidated)
+          : allProjects,
+        orders: isMairie
+          ? allOrders.map((o) => ({
+              id: o.id,
+              date: o.date,
+              client: o.client,
+              city: o.city,
+              planId: o.planId,
+              planName: o.planName,
+              flexOptions: o.flexOptions,
+              status: o.status,
+              engineer: o.engineer,
+            }))
+          : allOrders,
+        payments: isMairie ? [] : store.getAllPayments(),
+        pricing: isMairie ? null : store.getPricing(),
         users: isAdmin ? store.getAllUsers() : [],
         leads: isAdmin ? store.getAllLeads() : [],
         staffAccounts: isAdmin ? store.listStaffAccounts() : [],
+        municipalityChecks: store.getAllMunicipalityChecks(),
         engineers: store.ENGINEERS_ONIGC,
       });
+    }
+
+    /* ==================== JOURNAL D'AUDIT CONTRÔLES MAIRIE ==================== */
+    if (method === 'GET' && pathname === '/api/municipality/checks') {
+      if (!requireStaff(req, res, ['admin', 'engineer', 'mairie'])) return;
+      return sendJson(res, 200, { checks: store.getAllMunicipalityChecks() });
+    }
+
+    if (method === 'POST' && pathname === '/api/municipality/checks') {
+      const session = requireStaff(req, res, ['admin', 'engineer', 'mairie']);
+      if (!session) return;
+      const body = await readJsonBody(req);
+      if (!body.qrCodeId && !body.code && !body.projectId && !body.orderId) {
+        return sendJson(res, 400, {
+          error: 'Code QR, référence modèle ou référence commande requis pour enregistrer le contrôle.',
+        });
+      }
+      const created = store.createMunicipalityCheck(body, session.account);
+      if (!created) {
+        return sendJson(res, 404, {
+          error: 'Dossier introuvable dans le registre officiel SIDI-CAM.',
+        });
+      }
+      return sendJson(res, 201, {
+        check: created.check,
+        auditSummary: created.auditSummary,
+      });
+    }
+
+    if (method === 'GET' && pathname === '/api/municipality/checks/export.csv') {
+      if (!requireStaff(req, res, ['admin', 'engineer', 'mairie'])) return;
+      const csv = store.exportMunicipalityChecksCsv();
+      res.writeHead(200, {
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': 'attachment; filename="sidicam-journal-controles-mairie.csv"',
+        'Cache-Control': 'no-store',
+      });
+      res.end(csv);
+      return;
     }
 
     /* ==================== PROJECTS CRUD ==================== */
