@@ -101,6 +101,67 @@
 
   const MUNICIPALITY_VERDICTS = ['Conforme', 'Réserve technique', 'Anomalie / Rejet'];
 
+  const STAFF_STATUSES = ['Actif', 'Suspendu'];
+
+  const STAFF_ROLES = [
+    {
+      id: 'engineer',
+      order: 'ONIGC',
+      badge: 'ONIGC',
+      label: `Validateur — ${MODULE_NAMES.onigcValidation}`,
+      shortLabel: MODULE_NAMES.onigcValidation,
+      description: 'Ingénieur Génie Civil : révision technique, visas structurels, FlexPlan & QR.',
+      regLabel: 'N° d’inscription ONIGC',
+      regPlaceholder: 'Ex : ONIGC N° 0845-GC',
+      specialtyPlaceholder: 'Ex : Structures Béton & BTC',
+      idPrefix: 'STAFF-ONIGC',
+      isValidator: true,
+    },
+    {
+      id: 'onac',
+      order: 'ONAC',
+      badge: 'ONAC',
+      label: `Validateur — ${MODULE_NAMES.onacValidation}`,
+      shortLabel: MODULE_NAMES.onacValidation,
+      description: 'Architecte ONAC : conformité architecturale, bioclimatisme, visas plans & QR.',
+      regLabel: 'N° d’inscription ONAC',
+      regPlaceholder: 'Ex : ONAC N° 0312-AR',
+      specialtyPlaceholder: 'Ex : Architecture Bioclimatique',
+      idPrefix: 'STAFF-ONAC',
+      isValidator: true,
+    },
+    {
+      id: 'mairie',
+      order: 'MAIRIE',
+      badge: 'Mairie',
+      label: `Agent — ${MODULE_NAMES.municipalityVerifier}`,
+      shortLabel: MODULE_NAMES.municipalityVerifier,
+      description: 'Agent de collectivité : contrôle QR permis de bâtir & journal d’audit municipal.',
+      regLabel: 'Mairie / Collectivité',
+      regPlaceholder: 'Ex : Mairie de Yaoundé 5e',
+      specialtyPlaceholder: 'Ex : Service Urbanisme & Permis de Bâtir',
+      idPrefix: 'STAFF-MAIRIE',
+      isValidator: false,
+    },
+    {
+      id: 'admin',
+      order: 'ADMIN',
+      badge: 'Admin',
+      label: 'Administrateur Master Design',
+      shortLabel: 'Administrateur',
+      description: `Accès complet ${MODULE_NAMES.platform} : catalogue, tarifs FCFA, commandes & gestion des comptes.`,
+      regLabel: 'Direction / Service',
+      regPlaceholder: 'Ex : Direction Technique',
+      specialtyPlaceholder: 'Ex : Coordination Générale',
+      idPrefix: 'STAFF-ADMIN',
+      isValidator: false,
+    },
+  ];
+
+  function getStaffRoleMeta(roleId) {
+    return STAFF_ROLES.find((r) => r.id === roleId) || STAFF_ROLES[0];
+  }
+
   /* ==================== 2. VALIDATEURS ONIGC & ONAC ==================== */
   const ENGINEERS_ONIGC = [
     { id: 'eng-1', name: 'Ing. Jean-Marc Etoundi', reg: 'ONIGC N° 0412-GC', order: 'ONIGC', specialty: 'Structures Béton & BTC' },
@@ -770,6 +831,8 @@
           ? meta.materials
           : deriveMaterialsTags(proj),
       price: proj.priceFullPack,
+      priceArchiOnly: proj.priceArchiOnly || 0,
+      priceCalcOnly: proj.priceCalcOnly || 0,
       pack: meta.pack || {
         fr: 'Plans archi + Structure + DQE',
         en: 'Arch Plans + Structure + BOQ',
@@ -851,6 +914,7 @@
       norms: ['Normes CEMAC'],
       qrCodeId: `SIDI-QR-2026-0${num}`,
       priceFullPack: PACK_PRICING_DEFAULTS.defaultFullPack,
+      priceArchiOnly: PACK_PRICING_DEFAULTS.defaultArchiOnly,
       priceCalcOnly: PACK_PRICING_DEFAULTS.defaultCalcOnly,
       dqeQuantities: { cementBags: 190, steelKg: 1300, blocksCount: 3900, timberM3: 4.0 },
       flexOptions: buildDefaultFlexOptions(),
@@ -985,6 +1049,9 @@
     ORDER_STATUSES,
     LEAD_STATUSES,
     MUNICIPALITY_VERDICTS,
+    STAFF_STATUSES,
+    STAFF_ROLES,
+    getStaffRoleMeta,
     ENGINEERS_ONIGC,
     SEED_PROJECTS,
     SEED_ORDERS,

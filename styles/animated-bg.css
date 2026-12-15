@@ -1,0 +1,380 @@
+/* ==========================================================================
+   SIDI-CAM — AnimatedBackground (Diaporama / Carrousel) & PlansLoader
+   Charte Master Design SARL : #042e38, #3d879b, #6e695e, #939598, #333334, #ffffff
+   Zéro fond noir (#000 / rgba(0,0,0)), zéro fond vert.
+   ========================================================================== */
+
+html.has-sidi-bg {
+  background-color: #042e38;
+}
+
+body.has-sidi-bg {
+  background-color: transparent;
+}
+
+body.has-sidi-bg .hero-section {
+  background: linear-gradient(
+    115deg,
+    rgba(4, 46, 56, 0.84) 0%,
+    rgba(4, 46, 56, 0.62) 55%,
+    rgba(4, 46, 56, 0.44) 100%
+  );
+}
+
+body.has-sidi-bg .catalog-section {
+  background-color: rgba(245, 247, 248, 0.93);
+}
+
+body.has-sidi-bg .flexplan-section {
+  background-color: rgba(255, 255, 255, 0.94);
+}
+
+body.has-sidi-bg .simulator-section {
+  background-color: rgba(255, 255, 255, 0.94);
+}
+
+body.has-sidi-bg .pro-section {
+  background-color: rgba(237, 241, 243, 0.93);
+}
+
+/* ==================== 1. FIXED ANIMATED SLIDESHOW LAYER ==================== */
+.sidi-bg-layer {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+  background-color: #042e38;
+}
+
+.sidi-bg-slides {
+  position: absolute;
+  inset: 0;
+}
+
+.sidi-bg-slide {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 1.4s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+
+.sidi-bg-slide.is-active {
+  opacity: 1;
+}
+
+.sidi-bg-slide picture,
+.sidi-bg-slide img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.sidi-bg-slide.is-active img {
+  animation: sidiKenBurns 11s ease-out forwards;
+}
+
+@keyframes sidiKenBurns {
+  0% {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  100% {
+    transform: scale(1.06) translate3d(-1%, -0.8%, 0);
+  }
+}
+
+/* Scene (a) : Architectural SVG Blueprint Stroke-Dashoffset */
+.sidi-bg-blueprint-wrap {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 5vw;
+  background: radial-gradient(circle at 72% 45%, rgba(61, 135, 155, 0.22) 0%, #042e38 72%);
+}
+
+.sidi-bg-blueprint-svg {
+  width: min(760px, 84vw);
+  height: auto;
+  opacity: 0.72;
+}
+
+.sidi-bp-stroke {
+  fill: none;
+  stroke: #3d879b;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1200;
+  stroke-dashoffset: 1200;
+}
+
+.sidi-bp-stroke--white {
+  stroke: rgba(255, 255, 255, 0.85);
+  stroke-width: 1.25;
+}
+
+.sidi-bp-stroke--gold {
+  stroke: rgba(245, 181, 71, 0.88);
+  stroke-width: 1.4;
+}
+
+.sidi-bg-slide.is-active .sidi-bp-stroke {
+  animation: sidiDrawLine 3.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.sidi-bg-slide.is-active .sidi-bp-stroke--delay {
+  animation-delay: 0.7s;
+}
+
+.sidi-bg-slide.is-active .sidi-bp-stroke--delay2 {
+  animation-delay: 1.4s;
+}
+
+@keyframes sidiDrawLine {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Protective Dark Scrim for AA Contrast */
+.sidi-bg-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(4, 46, 56, 0.56) 0%,
+    rgba(4, 46, 56, 0.70) 55%,
+    rgba(4, 46, 56, 0.86) 100%
+  );
+}
+
+/* Vital-Initiative-inspired Subtle Tech Grid, Reticle & Decorative Numbers */
+.sidi-bg-grid {
+  position: absolute;
+  inset: 0;
+  opacity: 0.14;
+  background-image:
+    linear-gradient(to right, rgba(61, 135, 155, 0.45) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(61, 135, 155, 0.45) 1px, transparent 1px);
+  background-size: 72px 72px;
+}
+
+.sidi-bg-reticle {
+  position: absolute;
+  right: 7%;
+  top: 20%;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  border: 1px solid rgba(61, 135, 155, 0.34);
+  box-shadow: 0 0 40px rgba(61, 135, 155, 0.16);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sidi-bg-reticle::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.65);
+}
+
+.sidi-bg-index {
+  position: absolute;
+  right: 4%;
+  bottom: 12%;
+  font-family: var(--font-display, 'Oswald', sans-serif);
+  font-size: clamp(3.5rem, 8vw, 6.5rem);
+  line-height: 1;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.09);
+  user-select: none;
+}
+
+.sidi-bg-layer.is-paused .sidi-bg-slide.is-active img,
+.sidi-bg-layer.is-paused .sidi-bg-slide.is-active .sidi-bp-stroke {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidi-bg-slide {
+    transition: none;
+  }
+  .sidi-bg-slide.is-active img {
+    animation: none;
+  }
+  .sidi-bp-stroke {
+    stroke-dashoffset: 0;
+    animation: none !important;
+  }
+}
+
+@media (max-width: 767px) {
+  .sidi-bg-reticle,
+  .sidi-bg-grid {
+    display: none;
+  }
+}
+
+/* ==================== 2. PLANS LOADER (WAITING PANEL & SKELETONS) ==================== */
+.sidi-loader-panel {
+  background: #042e38;
+  color: #ffffff;
+  border: 1px solid rgba(61, 135, 155, 0.55);
+  border-left: 4px solid #3d879b;
+  border-radius: 12px;
+  padding: 18px 20px;
+  margin-bottom: 18px;
+  box-shadow: 0 14px 32px rgba(4, 46, 56, 0.18);
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+
+.sidi-loader-panel.is-leaving {
+  opacity: 0;
+  transform: translateY(-6px);
+}
+
+.sidi-loader-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.sidi-loader-eyebrow {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #3d879b;
+}
+
+.sidi-loader-msg {
+  font-size: 0.96rem;
+  font-weight: 600;
+  color: #ffffff;
+  margin: 6px 0 12px;
+  min-height: 1.5em;
+}
+
+.sidi-loader-track {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+
+.sidi-loader-bar {
+  height: 100%;
+  width: 38%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #3d879b, #ffffff, #3d879b);
+  animation: sidiProgressGlide 1.6s ease-in-out infinite;
+}
+
+@keyframes sidiProgressGlide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(280%);
+  }
+}
+
+.sidi-loader-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+/* Skeleton Cards */
+.sidi-skeleton-card {
+  background: #ffffff;
+  border: 1px solid rgba(4, 46, 56, 0.12);
+  border-radius: 12px;
+  overflow: hidden;
+  padding-bottom: 16px;
+}
+
+.sidi-skeleton-shimmer {
+  background: linear-gradient(90deg, #edf1f3 25%, #e2e8ec 50%, #edf1f3 75%);
+  background-size: 200% 100%;
+  animation: sidiShimmer 1.4s infinite;
+}
+
+@keyframes sidiShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.sidi-skeleton-media {
+  height: 190px;
+  width: 100%;
+}
+
+.sidi-skeleton-line {
+  height: 14px;
+  border-radius: 6px;
+  margin: 14px 16px 0;
+}
+
+.sidi-skeleton-line--short {
+  width: 55%;
+  height: 12px;
+}
+
+.sidi-skeleton-line--price {
+  width: 42%;
+  height: 20px;
+  margin-top: 16px;
+}
+
+/* Post-Load Discreet Family CTA Banner */
+.sidi-postload-cta {
+  margin-top: 26px;
+  background: #042e38;
+  color: #ffffff;
+  border-radius: 12px;
+  border: 1px solid rgba(61, 135, 155, 0.5);
+  padding: 20px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  box-shadow: 0 10px 26px rgba(4, 46, 56, 0.14);
+}
+
+.sidi-postload-eyebrow {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #3d879b;
+}
+
+.sidi-postload-title {
+  font-family: var(--font-display, 'Oswald', sans-serif);
+  font-size: 1.25rem;
+  color: #ffffff;
+  margin: 4px 0 0;
+}
+
+.sidi-postload-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}

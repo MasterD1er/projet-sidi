@@ -315,10 +315,76 @@
 
   const PACK_PRICING_DEFAULTS = Object.freeze({
     defaultFullPack: 95000,
+    defaultArchiOnly: 60000,
     defaultCalcOnly: 35000,
+    archiOnlyRatio: 0.65,
     calcOnlyRatio: 0.4,
     step: 5000,
   });
+
+  const DOSSIER_FORMULAS = [
+    {
+      id: 'full',
+      priceField: 'priceFullPack',
+      ratio: 1,
+      fr: {
+        title: 'Dossier Complet Prêt à Bâtir',
+        desc: 'Plans archi PDF + CAO DWG + Note calcul RSA + DQE FCFA',
+        summary: 'Pack standard prêt à bâtir',
+        cartTag: '',
+      },
+      en: {
+        title: 'Full Permit & Execution Pack',
+        desc: 'Arch plans PDF + CAD DWG + RSA Structural note + FCFA BOQ',
+        summary: 'Standard ready-to-build pack',
+        cartTag: '',
+      },
+    },
+    {
+      id: 'archi',
+      priceField: 'priceArchiOnly',
+      ratio: PACK_PRICING_DEFAULTS.archiOnlyRatio,
+      fr: {
+        title: 'Plans architecturaux seuls',
+        desc: 'Plans d’architecture cotés (PDF) + Source CAO modifiable (DWG)',
+        summary: 'Plans architecturaux seuls',
+        cartTag: '[Plans architecturaux seuls]',
+      },
+      en: {
+        title: 'Architectural Plans Only',
+        desc: 'Dimensioned architectural plans (PDF) + editable CAD source (DWG)',
+        summary: 'Architectural plans only',
+        cartTag: '[Architectural Plans Only]',
+      },
+    },
+    {
+      id: 'calc',
+      priceField: 'priceCalcOnly',
+      ratio: PACK_PRICING_DEFAULTS.calcOnlyRatio,
+      fr: {
+        title: 'Note de calcul Structure & DQE seuls',
+        desc: 'Dimensionnement Eurocodes/CEMAC + Ferraillage + DQE',
+        summary: 'Note de calcul Structure & DQE seuls',
+        cartTag: '[Note de calcul Structure & DQE seuls]',
+      },
+      en: {
+        title: 'Structural & BOQ Study Only',
+        desc: 'Eurocodes/CEMAC sizing + Reinforcement + Itemized BOQ',
+        summary: 'Structural & BOQ study only',
+        cartTag: '[Structural & BOQ Study Only]',
+      },
+    },
+  ];
+
+  function computeFormulaPrice(project, formulaId) {
+    const formula = DOSSIER_FORMULAS.find((f) => f.id === formulaId) || DOSSIER_FORMULAS[0];
+    const fullPrice = Number(project && project.priceFullPack) || 0;
+    const explicit = Number(project && project[formula.priceField]) || 0;
+    if (explicit > 0) return explicit;
+    if (formula.id === 'full') return fullPrice;
+    const raw = fullPrice * formula.ratio;
+    return Math.round(raw / 250) * 250;
+  }
 
   /* ==================== 7. OFFRE PRO / B2B ==================== */
   const PRO_B2B_TIERS = [
@@ -393,10 +459,33 @@
     startingPlanPrice: 45000,
   });
 
+  /* ==================== 10. MENTIONS LÉGALES & FISCALES DES REÇUS ==================== */
+  const RECEIPT_LEGAL = Object.freeze({
+    companyName: 'Master Design SARL',
+    city: 'Yaoundé, Cameroun',
+    slogan: 'Design your future',
+    niu: 'M061812710852Z',
+    taxRegime: 'Impôt Général Synthétique, exonéré de TVA',
+    legalNotice:
+      "Ce reçu numérique certifié (HMAC-SHA256) a pleine valeur probante au titre de la Loi n° 2010/021 régissant le commerce électronique au Cameroun. Toute falsification ou usage frauduleux de ce justificatif est passible de poursuites pénales conformément à la Loi n° 2010/012 relative à la cybersécurité et à la cybercriminalité. Les dossiers techniques livrés (plans, notes de calcul, DQE) sont protégés par l'Accord de Bangui (OAPI) : usage strictement limité à une seule construction, toute revente ou diffusion est interdite.",
+  });
+
+  /* ==================== 11. ASSISTANT COMMERCIAL & GUIDAGE (CHATBOT) ==================== */
+  const CHATBOT_CONFIG = Object.freeze({
+    assistantName: 'Conseiller SIDI-CAM',
+    companyName: 'Master Design SARL',
+    whatsappNumber: '237699048083',
+    whatsappDisplay: '+237 699 04 80 83',
+    supportEmail: 'contact@masterdesign1.com',
+    deliveryDelay: '48h–72h ouvrées',
+  });
+
   return {
     BRAND_PALETTE,
     MODULE_NAMES,
     CURRENCY,
+    RECEIPT_LEGAL,
+    CHATBOT_CONFIG,
     formatNumber,
     formatFCFA,
     toUSD,
@@ -413,6 +502,8 @@
     FLEXPLAN_OPTIONS,
     buildDefaultFlexOptions,
     PACK_PRICING_DEFAULTS,
+    DOSSIER_FORMULAS,
+    computeFormulaPrice,
     PRO_B2B_TIERS,
     PAYMENT_CHANNELS,
     CHANNEL_LABELS,

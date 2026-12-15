@@ -14,6 +14,7 @@
 
   <link rel="stylesheet" href="styles/tokens.css" />
   <link rel="stylesheet" href="styles/main.css" />
+  <link rel="stylesheet" href="styles/chatbot.css" />
   <style>
     body {
       background: var(--md-bg-page);
@@ -525,7 +526,7 @@
           type="text"
           id="verifyCodeInput"
           class="search-input"
-          placeholder="Ex : SIDI-QR-2026-0115, MD-BTC-115 ou CMD-2026-841"
+          placeholder="Ex : SIDI-QR-2026-0115, REC-2026-..., MD-BTC-115 ou CMD-2026-841"
           autocomplete="off"
           required
         />
@@ -549,13 +550,14 @@
 
   <script src="src/config/pricing.js"></script>
   <script src="src/utils/qrcode.js"></script>
+  <script defer src="js/chatbot.js"></script>
   <script>
     (function () {
       'use strict';
 
       const pricing = window.SIDICAM_PRICING;
       const qrLib = window.SIDICAM_QR;
-      const { renderDualPriceHtml, MODULE_NAMES } = pricing;
+      const { renderDualPriceHtml, MODULE_NAMES, RECEIPT_LEGAL } = pricing;
 
       const root = document.getElementById('verifyResultRoot');
       const form = document.getElementById('verifyForm');
@@ -629,14 +631,51 @@
         const val = data.validations;
         const eng = val.engineer;
         const order = data.order;
+        const receipt = data.receipt || null;
         const isCertified = data.status === 'CERTIFIED';
-        const canonicalUrl = qrLib.buildVerifyUrl(data.qrCodeId, window.location.origin, order ? order.id : '');
+        const canonicalUrl = receipt && window.location.search.includes('rec=')
+          ? qrLib.buildReceiptVerifyUrl(receipt.receiptNumber, window.location.origin)
+          : qrLib.buildVerifyUrl(data.qrCodeId, window.location.origin, order ? order.id : '');
         const qrSvg = qrLib.renderQrSvgString(canonicalUrl, {
           size: 168,
           darkColor: '#042e38',
           lightColor: '#ffffff',
-          ariaLabel: `QR Code ${data.qrCodeId}`,
+          ariaLabel: `QR Code ${receipt ? receipt.receiptNumber : data.qrCodeId}`,
         });
+
+        const receiptHtml = receipt
+          ? `
+            <div class="order-box" style="background:#ffffff;border-color:var(--md-anthracite-blue);">
+              <div class="cert-section-title" style="margin-bottom:8px;border-bottom-color:rgba(4,46,56,0.2);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+                <span>Reçu de paiement certifié (${esc(receipt.receiptNumber)})</span>
+                <span style="font-family:var(--font-body);font-size:0.72rem;font-weight:700;padding:2px 9px;border-radius:999px;background:var(--md-dark-cyan);color:#ffffff;">
+                  ✓ PAYÉ · HMAC-SHA256
+                </span>
+              </div>
+              <div class="specs-grid">
+                <div class="spec-item">
+                  <div class="cert-meta-label">Montant réglé (XAF)</div>
+                  <div class="cert-meta-val">${renderDualPriceHtml(receipt.amount, { variant: 'compact' })}</div>
+                </div>
+                <div class="spec-item">
+                  <div class="cert-meta-label">Date de règlement</div>
+                  <div class="cert-meta-val">${esc(receipt.paidAt ? formatDateTimeFr(receipt.paidAt) : '—')}</div>
+                </div>
+                <div class="spec-item">
+                  <div class="cert-meta-label">Canal de paiement</div>
+                  <div class="cert-meta-val">${esc(receipt.channelLabel || receipt.channel)}</div>
+                </div>
+                <div class="spec-item">
+                  <div class="cert-meta-label">Identifiant fiscal émetteur</div>
+                  <div class="cert-meta-val">NIU : ${esc(RECEIPT_LEGAL.niu)}</div>
+                </div>
+              </div>
+              <div style="margin-top:8px;font-size:0.74rem;color:var(--md-warm-anthracite);line-height:1.45;">
+                <strong>${esc(RECEIPT_LEGAL.companyName)}</strong> — ${esc(RECEIPT_LEGAL.taxRegime)}. Réf. transaction : <strong>${esc(receipt.paymentId)}</strong>.
+              </div>
+            </div>
+          `
+          : '';
 
         const orderHtml = order
           ? `
@@ -765,6 +804,7 @@
                 </aside>
               </div>
 
+              ${receiptHtml}
               ${orderHtml}
               ${auditHtml}
 
@@ -912,14 +952,15 @@
         const opts = options || {};
         const cleanCode = String(code || '').trim();
         const cleanOrder = String(orderRef || '').trim();
-        const displayRef = cleanCode || cleanOrder;
+        const cleanRec = String(opts.recRef || '').trim();
+        const displayRef = cleanRec || cleanCode || cleanOrder;
 
         if (!displayRef) {
           renderIdleState();
           return;
         }
 
-        input.value = cleanCode || cleanOrder;
+        input.value = displayRef;
         renderLoadingState(displayRef);
         submitBtn.disabled = true;
 
@@ -927,6 +968,7 @@
           const queryParts = [];
           if (cleanCode) queryParts.push(`qr=${encodeURIComponent(cleanCode)}`);
           if (cleanOrder) queryParts.push(`order=${encodeURIComponent(cleanOrder)}`);
+          if (cleanRec) queryParts.push(`rec=${encodeURIComponent(cleanRec)}`);
           const res = await fetch(`/api/public/verify?${queryParts.join('&')}`, {
             cache: 'no-store',
           });
@@ -939,8 +981,12 @@
           // Update browser URL cleanly without reload
           if (!opts.skipHistory && window.history && window.history.replaceState) {
             const nextParams = new URLSearchParams();
-            nextParams.set('qr', data.qrCodeId);
-            if (data.order && data.order.id) nextParams.set('order', data.order.id);
+            if (cleanRec && data.receipt && data.receipt.receiptNumber) {
+              nextParams.set('rec', data.receipt.receiptNumber);
+            } else {
+              nextParams.set('qr', data.qrCodeId);
+              if (data.order && data.order.id) nextParams.set('order', data.order.id);
+            }
             window.history.replaceState({}, '', `${window.location.pathname}?${nextParams.toString()}`);
           }
 
@@ -956,7 +1002,9 @@
         e.preventDefault();
         const val = input.value.trim();
         if (!val) return;
-        if (/^CMD-/i.test(val)) {
+        if (/^(REC|PAY)-/i.test(val)) {
+          runVerification('', '', { recRef: val });
+        } else if (/^CMD-/i.test(val)) {
           runVerification('', val);
         } else {
           runVerification(val, '');
@@ -978,9 +1026,10 @@
         const params = new URLSearchParams(window.location.search);
         const qrParam = params.get('qr') || params.get('code') || '';
         const orderParam = params.get('order') || '';
+        const recParam = params.get('rec') || '';
         const autoPrint = params.get('print') === '1';
-        if (qrParam || orderParam) {
-          runVerification(qrParam, orderParam, { skipHistory: true, autoPrint });
+        if (qrParam || orderParam || recParam) {
+          runVerification(qrParam, orderParam, { recRef: recParam, skipHistory: true, autoPrint });
         } else {
           renderIdleState();
         }

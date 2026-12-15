@@ -1,0 +1,84 @@
+{
+  "enabled": true,
+  "animatedBackground": {
+    "enabled": true,
+    "slideIntervalMs": 6500,
+    "fadeDurationMs": 1400,
+    "maxSlidesOnLowBandwidth": 2,
+    "overlayScrimColor": "#042e38",
+    "overlayScrimOpacity": 0.72,
+    "showDecorativeGrid": true,
+    "showReticle": true,
+    "slides": [
+      {
+        "id": "blueprint-svg",
+        "type": "svg-blueprint",
+        "indexLabel": "01",
+        "caption": "Tracé architectural & volume bioclimatique",
+        "alt": "Plan d'architecture en traits lumineux se transformant en volume"
+      },
+      {
+        "id": "villa-cameroon",
+        "type": "image",
+        "indexLabel": "02",
+        "srcDesktop": "assets/bg-scenes/scene-villa-cameroon-1280.webp",
+        "srcMobile": "assets/bg-scenes/scene-villa-cameroon-640.webp",
+        "caption": "Architecture contemporaine adaptée au climat camerounais",
+        "alt": "Villa contemporaine cubique camerounaise avec véranda bois et végétation tropicale"
+      },
+      {
+        "id": "family-home",
+        "type": "image",
+        "indexLabel": "03",
+        "srcDesktop": "assets/bg-scenes/scene-family-home-1280.webp",
+        "srcMobile": "assets/bg-scenes/scene-family-home-640.webp",
+        "caption": "La sérénité de toute votre famille dans sa future maison",
+        "alt": "Famille camerounaise heureuse devant sa nouvelle maison contemporaine"
+      },
+      {
+        "id": "keys-tablet",
+        "type": "image",
+        "indexLabel": "04",
+        "srcDesktop": "assets/bg-scenes/scene-keys-tablet-1280.webp",
+        "srcMobile": "assets/bg-scenes/scene-keys-tablet-640.webp",
+        "caption": "Étude complète et remise des clés en toute confiance",
+        "alt": "Famille camerounaise consultant son plan de maison sur tablette sous la véranda"
+      },
+      {
+        "id": "courtyard-joy",
+        "type": "image",
+        "indexLabel": "05",
+        "srcDesktop": "assets/bg-scenes/scene-courtyard-joy-1280.webp",
+        "srcMobile": "assets/bg-scenes/scene-courtyard-joy-640.webp",
+        "caption": "Des espaces pensés pour les soirées en famille",
+        "alt": "Enfants jouant dans la cour pendant que les parents se détendent sous la véranda"
+      }
+    ]
+  },
+  "plansLoader": {
+    "enabled": true,
+    "showDelayMs": 800,
+    "rotateIntervalMs": 3500,
+    "timeoutMs": 8000,
+    "skeletonCount": 6,
+    "messages": [
+      "Votre futur plan se dessine…",
+      "Un instant : nous préparons les maisons qui accueilleront toute votre famille.",
+      "Chaque plan SIDI-CAM est pensé pour le climat et le mode de vie camerounais.",
+      "Bientôt, une chambre pour chaque enfant et une véranda pour les soirées en famille."
+    ],
+    "timeoutMessage": "La connexion semble un peu lente. Nos plans certifiés restent accessibles : vous pouvez réessayer ou joindre directement un ingénieur Master Design.",
+    "retryLabel": "Réessayer",
+    "whatsappLabel": "Contacter sur WhatsApp",
+    "whatsappNumber": "237699048083",
+    "postLoadCta": {
+      "enabled": true,
+      "eyebrow": "CONSTRUIT POUR DURER EN FAMILLE",
+      "text": "Trouvez le plan qui rendra toute la famille heureuse",
+      "primaryLabel": "Voir les plans",
+      "primaryHref": "#catalogue",
+      "secondaryLabel": "Commander ce plan",
+      "secondaryHref": "plan.html?id=MD-BTC-115"
+    }
+  }
+}

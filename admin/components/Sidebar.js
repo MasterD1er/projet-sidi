@@ -5,15 +5,15 @@
 (function (global) {
   'use strict';
 
-  const { html, MODULE_NAMES } = global.SIDICAM_ADMIN;
+  const { html, MODULE_NAMES, getStaffRoleMeta } = global.SIDICAM_ADMIN;
 
   const NAV_ITEMS = [
-    { id: 'dashboard', label: 'Tableau de bord', sub: 'KPIs & Activité', roles: ['admin', 'engineer'] },
-    { id: 'projects', label: 'Catalogue des Projets', sub: 'Liste & Édition 6 onglets', roles: ['admin', 'engineer'] },
-    { id: 'orders', label: `Commandes & ${MODULE_NAMES.flexPlan}`, sub: 'Suivi & Livraisons', roles: ['admin', 'engineer'] },
+    { id: 'dashboard', label: 'Tableau de bord', sub: 'KPIs & Activité', roles: ['admin', 'engineer', 'onac'] },
+    { id: 'projects', label: 'Catalogue des Projets', sub: 'Liste & Édition 6 onglets', roles: ['admin', 'engineer', 'onac'] },
+    { id: 'orders', label: `Commandes & ${MODULE_NAMES.flexPlan}`, sub: 'Suivi & Livraisons', roles: ['admin', 'engineer', 'onac'] },
     { id: 'pricing', label: 'Référentiel Prix & Simulateur', sub: 'Matériaux FCFA / USD', roles: ['admin'] },
-    { id: 'qr', label: MODULE_NAMES.municipalityVerifier, sub: 'Contrôle QR & Journal Audit', roles: ['admin', 'engineer', 'mairie'] },
-    { id: 'users', label: 'Abonnés Pro & Utilisateurs', sub: `B2B · ${MODULE_NAMES.onigcValidation} / ${MODULE_NAMES.onacValidation}`, roles: ['admin'] },
+    { id: 'qr', label: MODULE_NAMES.municipalityVerifier, sub: 'Contrôle QR & Journal Audit', roles: ['admin', 'engineer', 'onac', 'mairie'] },
+    { id: 'users', label: 'Utilisateurs & Validateurs', sub: `${MODULE_NAMES.onigcValidation} / ${MODULE_NAMES.onacValidation} · B2B`, roles: ['admin'] },
   ];
 
   function Sidebar({ activeView, onSelectView, mobileOpen, onCloseMobile, counts, currentUser, onLogout }) {
@@ -76,6 +76,8 @@
                   ? counts.flexPending
                   : item.id === 'qr'
                   ? counts.municipalityChecks
+                  : item.id === 'users' && typeof counts.staffAccounts === 'number'
+                  ? counts.staffAccounts
                   : null;
               return html`
                 <button
@@ -116,7 +118,7 @@
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold text-white truncate">${currentUser.name}</span>
                   <span className="px-1.5 py-0.5 rounded bg-[#3d879b] text-[10px] font-bold uppercase text-white shrink-0">
-                    ${currentUser.role === 'admin' ? 'Admin' : currentUser.role === 'mairie' ? 'Mairie' : 'ONIGC'}
+                    ${getStaffRoleMeta(currentUser.role).badge}
                   </span>
                 </div>
                 <div className="text-[11px] text-white/65 truncate mt-0.5">${currentUser.email}</div>

@@ -15,7 +15,9 @@ const payments = require('./backend/payments');
 const notifications = require('./backend/notifications');
 
 const ROOT_DIR = __dirname;
-const HOST = process.env.HOST || '127.0.0.1';
+const HOST =
+  process.env.HOST ||
+  (process.env.RAILWAY_ENVIRONMENT || process.env.RENDER || env.IS_PROD ? '0.0.0.0' : '127.0.0.1');
 const PORT = Number(process.env.PORT) || 3000;
 const MAX_JSON_BYTES = 2 * 1024 * 1024;
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
@@ -289,7 +291,12 @@ function resolveStaticFilePath(pathname) {
     cleanPath = '/admin.html';
   } else if (cleanPath === '/payment' || cleanPath === '/payment/') {
     cleanPath = '/payment.html';
-  } else if (cleanPath === '/verify' || cleanPath === '/verify/') {
+  } else if (
+    cleanPath === '/verify' ||
+    cleanPath === '/verify/' ||
+    cleanPath === '/verif' ||
+    cleanPath === '/verif/'
+  ) {
     cleanPath = '/verify.html';
   }
 
@@ -440,7 +447,8 @@ async function handleApi(req, res, urlObj) {
     if (method === 'GET' && pathname.startsWith('/api/public/verify/')) {
       const code = decodeURIComponent(pathname.slice('/api/public/verify/'.length));
       const orderRef = urlObj.searchParams.get('order') || '';
-      const result = store.verifyCertificateByCode(code, orderRef);
+      const recRef = urlObj.searchParams.get('rec') || '';
+      const result = store.verifyCertificateByCode(code, orderRef, recRef);
       if (!result) {
         return sendJson(res, 404, {
           verified: false,
@@ -453,17 +461,18 @@ async function handleApi(req, res, urlObj) {
     if (method === 'GET' && pathname === '/api/public/verify') {
       const code = urlObj.searchParams.get('qr') || urlObj.searchParams.get('code') || '';
       const orderRef = urlObj.searchParams.get('order') || '';
-      if (!code && !orderRef) {
+      const recRef = urlObj.searchParams.get('rec') || '';
+      if (!code && !orderRef && !recRef) {
         return sendJson(res, 400, {
           verified: false,
-          error: 'Veuillez saisir un Code QR (SIDI-QR-...), une référence plan (MD-...) ou une référence commande (CMD-...).',
+          error: 'Veuillez saisir un Code QR (SIDI-QR-...), un N° de reçu (REC-...), une référence plan (MD-...) ou une référence commande (CMD-...).',
         });
       }
-      const result = store.verifyCertificateByCode(code, orderRef);
+      const result = store.verifyCertificateByCode(code, orderRef, recRef);
       if (!result) {
         return sendJson(res, 404, {
           verified: false,
-          error: 'Aucun certificat officiel SIDI-CAM ne correspond à cette référence.',
+          error: 'Aucun certificat officiel ou reçu SIDI-CAM ne correspond à cette référence.',
         });
       }
       return sendJson(res, 200, result);
@@ -666,7 +675,7 @@ async function handleApi(req, res, urlObj) {
 
     /* ==================== PROTECTED ADMIN & MAIRIE BOOTSTRAP ==================== */
     if (method === 'GET' && pathname === '/api/admin/bootstrap') {
-      const session = requireStaff(req, res, ['admin', 'engineer', 'mairie']);
+      const session = requireStaff(req, res, ['admin', 'engineer', 'onac', 'mairie']);
       if (!session) return;
       const role = session.account.role;
       const isAdmin = role === 'admin';
@@ -699,18 +708,18 @@ async function handleApi(req, res, urlObj) {
         staffAccounts: isAdmin ? store.listStaffAccounts() : [],
         municipalityChecks: store.getAllMunicipalityChecks(),
         notificationLogs: isMairie ? [] : store.getAllNotificationLogs(),
-        engineers: store.ENGINEERS_ONIGC,
+        engineers: store.getAllValidators(),
       });
     }
 
     /* ==================== JOURNAL D'AUDIT CONTRÔLES MAIRIE ==================== */
     if (method === 'GET' && pathname === '/api/municipality/checks') {
-      if (!requireStaff(req, res, ['admin', 'engineer', 'mairie'])) return;
+      if (!requireStaff(req, res, ['admin', 'engineer', 'onac', 'mairie'])) return;
       return sendJson(res, 200, { checks: store.getAllMunicipalityChecks() });
     }
 
     if (method === 'POST' && pathname === '/api/municipality/checks') {
-      const session = requireStaff(req, res, ['admin', 'engineer', 'mairie']);
+      const session = requireStaff(req, res, ['admin', 'engineer', 'onac', 'mairie']);
       if (!session) return;
       const body = await readJsonBody(req);
       if (!body.qrCodeId && !body.code && !body.projectId && !body.orderId) {
@@ -731,7 +740,7 @@ async function handleApi(req, res, urlObj) {
     }
 
     if (method === 'GET' && pathname === '/api/municipality/checks/export.csv') {
-      if (!requireStaff(req, res, ['admin', 'engineer', 'mairie'])) return;
+      if (!requireStaff(req, res, ['admin', 'engineer', 'onac', 'mairie'])) return;
       const csv = store.exportMunicipalityChecksCsv();
       res.writeHead(
         200,
@@ -751,33 +760,49 @@ async function handleApi(req, res, urlObj) {
       if (scope === 'public') {
         return sendJson(res, 200, { projects: store.getPublishedFrontProjects() });
       }
-      if (!requireStaff(req, res, ['admin', 'engineer'])) return;
+      if (!requireStaff(req, res, ['admin', 'engineer', 'onac'])) return;
       return sendJson(res, 200, { projects: store.getAllProjects() });
     }
 
     if (method === 'POST' && pathname === '/api/projects') {
-      if (!requireStaff(req, res, ['admin', 'engineer'])) return;
+      const session = requireStaff(req, res, ['admin', 'engineer', 'onac']);
+      if (!session) return;
       const body = await readJsonBody(req);
       if (!body.id || !body.name) {
         return sendJson(res, 400, { error: 'Référence (id) et nom du projet requis.' });
       }
-      const saved = store.upsertProject(body);
+      const existing = store.getProjectById(body.id);
+      const nextPayload = Object.assign({}, body);
+      if (session.account.role === 'engineer') {
+        nextPayload.onacValidated = existing ? Boolean(existing.onacValidated) : false;
+      } else if (session.account.role === 'onac') {
+        nextPayload.onigcValidated = existing ? Boolean(existing.onigcValidated) : false;
+      }
+      const saved = store.upsertProject(nextPayload);
       return sendJson(res, 201, { project: saved });
     }
 
     if (pathname.startsWith('/api/projects/')) {
       const id = decodeURIComponent(pathname.slice('/api/projects/'.length));
       if (method === 'GET') {
-        if (!requireStaff(req, res, ['admin', 'engineer'])) return;
+        if (!requireStaff(req, res, ['admin', 'engineer', 'onac'])) return;
         const proj = store.getProjectById(id);
         return proj
           ? sendJson(res, 200, { project: proj })
           : sendJson(res, 404, { error: 'Projet introuvable.' });
       }
       if (method === 'PUT') {
-        if (!requireStaff(req, res, ['admin', 'engineer'])) return;
+        const session = requireStaff(req, res, ['admin', 'engineer', 'onac']);
+        if (!session) return;
         const body = await readJsonBody(req);
-        const saved = store.upsertProject(Object.assign({}, body, { id }));
+        const existing = store.getProjectById(id);
+        const nextPayload = Object.assign({}, body, { id });
+        if (session.account.role === 'engineer') {
+          nextPayload.onacValidated = existing ? Boolean(existing.onacValidated) : false;
+        } else if (session.account.role === 'onac') {
+          nextPayload.onigcValidated = existing ? Boolean(existing.onigcValidated) : false;
+        }
+        const saved = store.upsertProject(nextPayload);
         return sendJson(res, 200, { project: saved });
       }
       if (method === 'DELETE') {
@@ -791,7 +816,7 @@ async function handleApi(req, res, urlObj) {
 
     /* ==================== ORDERS ==================== */
     if (method === 'GET' && pathname === '/api/orders') {
-      if (!requireStaff(req, res, ['admin', 'engineer'])) return;
+      if (!requireStaff(req, res, ['admin', 'engineer', 'onac'])) return;
       return sendJson(res, 200, { orders: store.getAllOrders() });
     }
 
@@ -820,7 +845,7 @@ async function handleApi(req, res, urlObj) {
     }
 
     if (method === 'POST' && pathname.startsWith('/api/orders/') && pathname.endsWith('/notify')) {
-      if (!requireStaff(req, res, ['admin', 'engineer'])) return;
+      if (!requireStaff(req, res, ['admin', 'engineer', 'onac'])) return;
       const id = decodeURIComponent(
         pathname.slice('/api/orders/'.length, pathname.length - '/notify'.length)
       );
@@ -866,7 +891,7 @@ async function handleApi(req, res, urlObj) {
     }
 
     if (method === 'PATCH' && pathname.startsWith('/api/orders/')) {
-      if (!requireStaff(req, res, ['admin', 'engineer'])) return;
+      if (!requireStaff(req, res, ['admin', 'engineer', 'onac'])) return;
       const id = decodeURIComponent(pathname.slice('/api/orders/'.length));
       const body = await readJsonBody(req);
       const updated = store.updateOrderStatus(id, body.status);
@@ -934,9 +959,58 @@ async function handleApi(req, res, urlObj) {
         : sendJson(res, 400, { error: 'Demande B2B introuvable ou statut invalide.' });
     }
 
+    /* ==================== STAFF & VALIDATOR ACCOUNTS (ONIGC / ONAC / MAIRIE / ADMIN) ==================== */
+    if (method === 'GET' && pathname === '/api/staff-accounts') {
+      if (!requireStaff(req, res, ['admin'])) return;
+      return sendJson(res, 200, {
+        staffAccounts: store.listStaffAccounts(),
+        engineers: store.getAllValidators(),
+      }, null, req);
+    }
+
+    if (method === 'POST' && pathname === '/api/staff-accounts') {
+      if (!requireStaff(req, res, ['admin'])) return;
+      const body = await readJsonBody(req);
+      const account = store.createStaffAccount(body);
+      return sendJson(res, 201, {
+        account,
+        engineers: store.getAllValidators(),
+      }, null, req);
+    }
+
+    if (pathname.startsWith('/api/staff-accounts/')) {
+      const id = decodeURIComponent(pathname.slice('/api/staff-accounts/'.length));
+      if (method === 'PUT' || method === 'PATCH') {
+        const session = requireStaff(req, res, ['admin']);
+        if (!session) return;
+        const body = await readJsonBody(req);
+        const updated = store.updateStaffAccount(id, body, session.account);
+        if (!updated) {
+          return sendJson(res, 404, { error: 'Compte utilisateur introuvable.' }, null, req);
+        }
+        return sendJson(res, 200, {
+          account: updated,
+          engineers: store.getAllValidators(),
+        }, null, req);
+      }
+      if (method === 'DELETE') {
+        const session = requireStaff(req, res, ['admin']);
+        if (!session) return;
+        const deleted = store.deleteStaffAccount(id, session.account);
+        if (!deleted) {
+          return sendJson(res, 404, { error: 'Compte utilisateur introuvable.' }, null, req);
+        }
+        return sendJson(res, 200, {
+          deleted: true,
+          id,
+          engineers: store.getAllValidators(),
+        }, null, req);
+      }
+    }
+
     /* ==================== PROTECTED FILE UPLOADS & DELIVERABLES ==================== */
     if (method === 'POST' && pathname === '/api/uploads') {
-      if (!requireStaff(req, res, ['admin', 'engineer'])) return;
+      if (!requireStaff(req, res, ['admin', 'engineer', 'onac'])) return;
       const scope = searchParams.get('scope') === 'deliverable' ? 'deliverable' : 'public';
       const rawName = decodeURIComponent(req.headers['x-filename'] || searchParams.get('filename') || 'fichier.bin');
       const buffer = await readBinaryBody(req, MAX_UPLOAD_BYTES);
@@ -995,8 +1069,11 @@ async function handleApi(req, res, urlObj) {
 
     return sendJson(res, 404, { error: 'Endpoint API introuvable.' }, null, req);
   } catch (err) {
-    console.error('[API Error]', method, pathname, err.message);
-    return sendJson(res, 500, { error: err.message || 'Erreur serveur interne.' }, null, req);
+    const status = Number.isInteger(err.statusCode) ? err.statusCode : 500;
+    if (status >= 500) {
+      console.error('[API Error]', method, pathname, err.message);
+    }
+    return sendJson(res, status, { error: err.message || 'Erreur serveur interne.' }, null, req);
   }
 }
 

@@ -1,0 +1,670 @@
+/* ==========================================================================
+   SIDI-CAM — Assistant Commercial & Guidage (Chatbot)
+   Charte stricte Master Design SARL :
+     #042e38 | #3d879b | #6e695e | #939598 | #333334 | #ffffff
+   Interdiction absolue de fonds noirs et fonds verts.
+   ========================================================================== */
+
+.sidi-chat-root {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 80;
+  font-family: var(--font-body, 'DM Sans', 'Segoe UI', system-ui, sans-serif);
+  color: var(--md-surface-dark, #333334);
+}
+
+/* Floating Launcher Button */
+.sidi-chat-launcher-wrap {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.sidi-chat-teaser {
+  background: #ffffff;
+  color: #042e38;
+  border: 1.5px solid rgba(4, 46, 56, 0.2);
+  border-left: 4px solid #3d879b;
+  border-radius: 10px;
+  padding: 10px 30px 10px 14px;
+  max-width: 250px;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  box-shadow: 0 12px 28px rgba(4, 46, 56, 0.16);
+  position: relative;
+  cursor: pointer;
+  animation: sidiChatFadeIn 0.35s ease;
+}
+
+.sidi-chat-teaser strong {
+  display: block;
+  font-size: 0.82rem;
+  color: #042e38;
+  margin-bottom: 2px;
+}
+
+.sidi-chat-teaser-close {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  width: 20px;
+  height: 20px;
+  border: none;
+  background: transparent;
+  color: #6e695e;
+  font-size: 0.95rem;
+  line-height: 1;
+  cursor: pointer;
+  border-radius: 999px;
+}
+
+.sidi-chat-teaser-close:hover {
+  background: rgba(4, 46, 56, 0.08);
+  color: #042e38;
+}
+
+.sidi-chat-launcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px 10px 10px;
+  border-radius: 999px;
+  border: 2px solid #3d879b;
+  background: #042e38;
+  color: #ffffff;
+  cursor: pointer;
+  box-shadow: 0 14px 32px rgba(4, 46, 56, 0.28);
+  transition: transform 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+}
+
+.sidi-chat-launcher:hover {
+  transform: translateY(-2px);
+  background: #3d879b;
+  border-color: #042e38;
+  box-shadow: 0 18px 36px rgba(4, 46, 56, 0.34);
+}
+
+.sidi-chat-launcher-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  background: #042e38;
+  border: 2px solid #3d879b;
+  overflow: hidden;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sidi-chat-launcher-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scale(1.13);
+}
+
+.sidi-chat-launcher-text {
+  text-align: left;
+  line-height: 1.15;
+}
+
+.sidi-chat-launcher-title {
+  display: block;
+  font-family: var(--font-display, 'Oswald', sans-serif);
+  font-size: 0.88rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #ffffff;
+}
+
+.sidi-chat-launcher-sub {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.7rem;
+  color: rgba(255, 255, 255, 0.84);
+  margin-top: 2px;
+}
+
+.sidi-chat-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #3d879b;
+  box-shadow: 0 0 0 3px rgba(61, 135, 155, 0.35);
+  display: inline-block;
+}
+
+.sidi-chat-launcher:hover .sidi-chat-dot {
+  background: #ffffff;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.3);
+}
+
+/* Main Chat Panel */
+.sidi-chat-window {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  width: 400px;
+  max-width: calc(100vw - 24px);
+  height: 600px;
+  max-height: calc(100vh - 36px);
+  background: #ffffff;
+  border: 1.5px solid rgba(4, 46, 56, 0.24);
+  border-radius: 14px;
+  box-shadow: 0 24px 56px rgba(4, 46, 56, 0.28);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: sidiChatSlideUp 0.22s ease;
+}
+
+.sidi-chat-window[hidden] {
+  display: none;
+}
+
+.sidi-chat-head {
+  background: #042e38;
+  color: #ffffff;
+  padding: 14px 16px;
+  border-bottom: 3px solid #3d879b;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.sidi-chat-head-left {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.sidi-chat-head-title {
+  font-family: var(--font-display, 'Oswald', sans-serif);
+  font-size: 1rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1.1;
+}
+
+.sidi-chat-head-sub {
+  font-size: 0.72rem;
+  color: rgba(255, 255, 255, 0.8);
+  margin-top: 2px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.sidi-chat-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.sidi-chat-icon-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  font-size: 0.9rem;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.sidi-chat-icon-btn:hover {
+  background: #3d879b;
+  border-color: #3d879b;
+}
+
+/* Context Banner (e.g. when browsing a specific plan on plan.html) */
+.sidi-chat-context-bar {
+  background: #edf1f3;
+  border-bottom: 1px solid rgba(4, 46, 56, 0.12);
+  padding: 7px 14px;
+  font-size: 0.73rem;
+  color: #042e38;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.sidi-chat-context-bar strong {
+  color: #042e38;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sidi-chat-context-badge {
+  background: #3d879b;
+  color: #ffffff;
+  font-size: 0.65rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+/* Messages Stream */
+.sidi-chat-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px;
+  background: #f5f7f8;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.sidi-msg {
+  display: flex;
+  flex-direction: column;
+  max-width: 90%;
+  animation: sidiChatFadeIn 0.2s ease;
+}
+
+.sidi-msg--bot {
+  align-self: flex-start;
+}
+
+.sidi-msg--user {
+  align-self: flex-end;
+}
+
+.sidi-msg-bubble {
+  padding: 10px 13px;
+  border-radius: 12px;
+  font-size: 0.83rem;
+  line-height: 1.5;
+  word-wrap: break-word;
+}
+
+.sidi-msg--bot .sidi-msg-bubble {
+  background: #ffffff;
+  color: #333334;
+  border: 1px solid rgba(4, 46, 56, 0.14);
+  border-top-left-radius: 4px;
+  box-shadow: 0 2px 8px rgba(4, 46, 56, 0.05);
+}
+
+.sidi-msg--user .sidi-msg-bubble {
+  background: #042e38;
+  color: #ffffff;
+  border-top-right-radius: 4px;
+}
+
+.sidi-msg-bubble p {
+  margin: 0 0 6px;
+}
+
+.sidi-msg-bubble p:last-child {
+  margin-bottom: 0;
+}
+
+.sidi-msg-bubble strong {
+  color: #042e38;
+}
+
+.sidi-msg--user .sidi-msg-bubble strong {
+  color: #ffffff;
+}
+
+.sidi-msg-list {
+  margin: 6px 0;
+  padding-left: 16px;
+}
+
+.sidi-msg-list li {
+  margin-bottom: 4px;
+}
+
+/* Quick-Reply Chips */
+.sidi-chat-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 7px;
+}
+
+.sidi-chip {
+  border: 1px solid rgba(4, 46, 56, 0.22);
+  background: #ffffff;
+  color: #042e38;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 6px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  text-align: left;
+}
+
+.sidi-chip:hover {
+  background: #3d879b;
+  border-color: #3d879b;
+  color: #ffffff;
+}
+
+.sidi-chip--primary {
+  background: #042e38;
+  border-color: #042e38;
+  color: #ffffff;
+}
+
+.sidi-chip--primary:hover {
+  background: #3d879b;
+  border-color: #3d879b;
+}
+
+/* Mini Plan Recommendation Cards inside Chat */
+.sidi-chat-plans {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.sidi-mini-plan {
+  background: #ffffff;
+  border: 1px solid rgba(4, 46, 56, 0.16);
+  border-left: 3px solid #3d879b;
+  border-radius: 9px;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr);
+  box-shadow: 0 3px 10px rgba(4, 46, 56, 0.06);
+}
+
+.sidi-mini-plan-img {
+  width: 78px;
+  height: 100%;
+  min-height: 82px;
+  object-fit: cover;
+  background: #042e38;
+  display: block;
+}
+
+.sidi-mini-plan-body {
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.sidi-mini-plan-title {
+  font-family: var(--font-display, 'Oswald', sans-serif);
+  font-size: 0.88rem;
+  color: #042e38;
+  line-height: 1.15;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sidi-mini-plan-meta {
+  font-size: 0.7rem;
+  color: #6e695e;
+}
+
+.sidi-mini-plan-price {
+  font-size: 0.82rem;
+  color: #042e38;
+}
+
+.sidi-mini-plan-price .md-price-fcfa {
+  font-family: var(--font-display, 'Oswald', sans-serif);
+  font-weight: 700;
+  color: #042e38;
+}
+
+.sidi-mini-plan-price .md-price-usd {
+  font-size: 0.7rem;
+  color: #6e695e;
+  margin-left: 4px;
+}
+
+.sidi-mini-plan-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.sidi-mini-btn {
+  flex: 1;
+  text-align: center;
+  text-decoration: none;
+  padding: 5px 8px;
+  border-radius: 5px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid #042e38;
+  transition: all 0.15s ease;
+}
+
+.sidi-mini-btn--view {
+  background: #ffffff;
+  color: #042e38;
+}
+
+.sidi-mini-btn--view:hover {
+  background: #edf1f3;
+}
+
+.sidi-mini-btn--cart {
+  background: #3d879b;
+  border-color: #3d879b;
+  color: #ffffff;
+}
+
+.sidi-mini-btn--cart:hover {
+  background: #042e38;
+  border-color: #042e38;
+}
+
+/* Inline Lead Capture Form inside Chat */
+.sidi-lead-form {
+  margin-top: 8px;
+  background: #f5f7f8;
+  border: 1px solid rgba(4, 46, 56, 0.15);
+  border-radius: 8px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.sidi-lead-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 7px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(4, 46, 56, 0.24);
+  background: #ffffff;
+  font-size: 0.78rem;
+  font-family: inherit;
+  color: #042e38;
+}
+
+.sidi-lead-input:focus {
+  outline: none;
+  border-color: #3d879b;
+}
+
+.sidi-lead-submit {
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 6px;
+  border: none;
+  background: #3d879b;
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sidi-lead-submit:hover {
+  background: #042e38;
+}
+
+.sidi-lead-submit:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+/* Action Links Box (e.g. WhatsApp / Verify / Cart) */
+.sidi-action-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.sidi-action-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 6px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  border: 1px solid #042e38;
+  background: #042e38;
+  color: #ffffff;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.sidi-action-link:hover {
+  background: #3d879b;
+  border-color: #3d879b;
+}
+
+.sidi-action-link--outline {
+  background: #ffffff;
+  color: #042e38;
+}
+
+.sidi-action-link--outline:hover {
+  background: #edf1f3;
+  color: #042e38;
+  border-color: #3d879b;
+}
+
+/* Composer Footer */
+.sidi-chat-composer {
+  padding: 10px 12px;
+  background: #ffffff;
+  border-top: 1px solid rgba(4, 46, 56, 0.14);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.sidi-chat-input {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 12px;
+  border: 1.5px solid rgba(4, 46, 56, 0.22);
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-family: inherit;
+  color: #042e38;
+  background: #f5f7f8;
+}
+
+.sidi-chat-input:focus {
+  outline: none;
+  background: #ffffff;
+  border-color: #3d879b;
+}
+
+.sidi-chat-send {
+  padding: 9px 14px;
+  border-radius: 999px;
+  border: none;
+  background: #3d879b;
+  color: #ffffff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s ease;
+}
+
+.sidi-chat-send:hover {
+  background: #042e38;
+}
+
+.sidi-chat-foot-note {
+  background: #edf1f3;
+  padding: 5px 12px;
+  font-size: 0.67rem;
+  color: #6e695e;
+  text-align: center;
+  border-top: 1px solid rgba(4, 46, 56, 0.08);
+  flex-shrink: 0;
+}
+
+@keyframes sidiChatFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes sidiChatSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (max-width: 520px) {
+  .sidi-chat-root {
+    right: 12px;
+    bottom: 12px;
+  }
+  .sidi-chat-teaser {
+    display: none;
+  }
+  .sidi-chat-window {
+    right: 8px;
+    bottom: 8px;
+    width: calc(100vw - 16px);
+    height: calc(100vh - 24px);
+    max-height: calc(100vh - 24px);
+  }
+}
+
+@media print {
+  .sidi-chat-root {
+    display: none !important;
+  }
+}

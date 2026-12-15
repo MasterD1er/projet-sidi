@@ -12,6 +12,7 @@
 
   <link rel="stylesheet" href="styles/tokens.css" />
   <link rel="stylesheet" href="styles/main.css" />
+  <link rel="stylesheet" href="styles/chatbot.css" />
   <style>
     body { background: var(--md-bg-page); min-height: 100vh; display: flex; flex-direction: column; }
     .pay-wrap { max-width: 780px; width: 100%; margin: 32px auto 60px; padding: 0 16px; flex: 1; }
@@ -35,13 +36,21 @@
     .sandbox-box { background: var(--md-bg-page); border: 1px dashed var(--md-dark-cyan); border-radius: var(--radius-md); padding: 16px; margin-top: 16px; }
     .receipt-stamp { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: var(--radius-pill); background: var(--md-white); border: 1.5px solid var(--md-dark-cyan); color: var(--md-anthracite-blue); font-weight: 700; font-size: 0.82rem; }
     .receipt-meta-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; background: var(--md-bg-page); border: 1px solid var(--md-border); border-radius: var(--radius-md); padding: 14px 16px; margin: 16px 0; font-size: 0.84rem; }
+    .receipt-fiscal-pill { grid-column: 1 / -1; padding-top: 8px; border-top: 1px dashed rgba(4, 46, 56, 0.16); color: var(--md-anthracite-blue); font-size: 0.8rem; }
+    .receipt-verify-box { display: flex; align-items: center; gap: 16px; padding: 14px 16px; margin-top: 16px; background: var(--md-bg-page); border: 1.5px solid rgba(4, 46, 56, 0.2); border-left: 4px solid var(--md-dark-cyan); border-radius: var(--radius-md); break-inside: avoid; }
+    .receipt-verify-qr { background: var(--md-white); padding: 4px; border: 1px solid rgba(4, 46, 56, 0.16); border-radius: 6px; flex-shrink: 0; line-height: 0; }
+    .receipt-verify-kicker { font-family: var(--font-display); font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--md-anthracite-blue); }
+    .receipt-verify-url { display: inline-block; margin-top: 4px; font-size: 0.76rem; font-weight: 700; color: var(--md-dark-cyan); word-break: break-all; text-decoration: none; }
+    .receipt-verify-url:hover { text-decoration: underline; }
+    .receipt-legal-footer { margin-top: 16px; padding-top: 14px; border-top: 1.5px dashed rgba(4, 46, 56, 0.22); font-size: 0.73rem; line-height: 1.58; color: var(--md-warm-anthracite); break-inside: avoid; }
+    .receipt-legal-footer strong { color: var(--md-anthracite-blue); }
     .no-print-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
-    @media (max-width: 600px) { .channel-grid, .receipt-meta-grid { grid-template-columns: 1fr; } }
+    @media (max-width: 600px) { .channel-grid, .receipt-meta-grid { grid-template-columns: 1fr; } .receipt-verify-box { flex-direction: column; text-align: center; } }
     @media print {
-      body { background: #ffffff; }
+      body { background: #ffffff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
       .site-header, .no-print, .no-print-actions { display: none !important; }
       .pay-wrap { margin: 0; max-width: 100%; padding: 0; }
-      .pay-card { box-shadow: none; border: 1px solid #cbd5e1; }
+      .pay-card { box-shadow: none; border: 1px solid #939598; }
     }
   </style>
 </head>
@@ -73,12 +82,16 @@
   </main>
 
   <script src="src/config/pricing.js"></script>
+  <script src="src/utils/qrcode.js"></script>
+  <script defer src="js/chatbot.js"></script>
   <script>
     (function () {
       'use strict';
 
       const pricing = window.SIDICAM_PRICING;
+      const qrLib = window.SIDICAM_QR;
       const CHANNELS = pricing.PAYMENT_CHANNELS;
+      const RECEIPT_LEGAL = pricing.RECEIPT_LEGAL;
       const formatDualPriceText = pricing.formatDualPriceText;
       const renderDualPriceHtml = pricing.renderDualPriceHtml;
 
@@ -166,7 +179,21 @@
             ? new Date(payment.paidAt).toLocaleString('fr-FR')
             : new Date().toLocaleString('fr-FR');
           const primaryOrderRef = (payment.orderIds && payment.orderIds[0]) || '';
+          const receiptRef = payment.receiptNumber || payment.id;
           const trackUrl = `index.html?track=${encodeURIComponent(primaryOrderRef)}&contact=${encodeURIComponent(payment.customerPhone || payment.customerEmail || '')}`;
+          const receiptVerifyUrl =
+            qrLib && typeof qrLib.buildReceiptVerifyUrl === 'function'
+              ? qrLib.buildReceiptVerifyUrl(receiptRef, window.location.origin)
+              : `${window.location.origin}/verif?rec=${encodeURIComponent(receiptRef)}`;
+          const receiptQrSvg =
+            qrLib && typeof qrLib.renderQrSvgString === 'function'
+              ? qrLib.renderQrSvgString(receiptVerifyUrl, {
+                  size: 96,
+                  darkColor: '#042e38',
+                  lightColor: '#ffffff',
+                  ariaLabel: `QR Code de vérification du reçu ${receiptRef}`,
+                })
+              : '';
 
           root.innerHTML = `
             <div class="pay-head">
@@ -176,7 +203,8 @@
                 </div>
                 <div>
                   <div style="font-family:var(--font-display);font-size:1.3rem;letter-spacing:0.05em;">REÇU DE PAIEMENT OFFICIEL</div>
-                  <div style="font-size:0.78rem;opacity:0.8;">Master Design SARL · Yaoundé, Cameroun · Design your future</div>
+                  <div style="font-size:0.78rem;opacity:0.86;">${esc(RECEIPT_LEGAL.companyName)} · ${esc(RECEIPT_LEGAL.city)} · ${esc(RECEIPT_LEGAL.slogan)}</div>
+                  <div style="font-size:0.72rem;opacity:0.78;margin-top:2px;">NIU : ${esc(RECEIPT_LEGAL.niu)} · ${esc(RECEIPT_LEGAL.taxRegime)}</div>
                 </div>
               </div>
               <div class="receipt-stamp">✓ PAIEMENT CONFIRMÉ</div>
@@ -184,12 +212,15 @@
 
             <div class="pay-body">
               <div class="receipt-meta-grid">
-                <div><strong>N° de Reçu :</strong> ${esc(payment.receiptNumber || payment.id)}</div>
+                <div><strong>N° de Reçu :</strong> ${esc(receiptRef)}</div>
                 <div><strong>Date &amp; Heure :</strong> ${esc(paidDate)}</div>
                 <div><strong>Client :</strong> ${esc(payment.customerName)} (${esc(payment.customerCity)})</div>
                 <div><strong>Contact :</strong> ${esc([payment.customerPhone, payment.customerEmail].filter(Boolean).join(' · '))}</div>
                 <div><strong>Mode de règlement :</strong> ${esc(payment.channelLabel)}</div>
                 <div><strong>Réf. Transaction :</strong> ${esc(payment.id)}</div>
+                <div class="receipt-fiscal-pill">
+                  <strong>Identifiant fiscal émetteur :</strong> NIU : ${esc(RECEIPT_LEGAL.niu)} (${esc(RECEIPT_LEGAL.taxRegime)})
+                </div>
               </div>
 
               <table class="pay-summary-table">
@@ -207,7 +238,7 @@
 
               <div class="pay-total-banner">
                 <div>
-                  <div style="font-size:0.76rem;text-transform:uppercase;font-weight:700;color:var(--md-warm-anthracite);">Total réglé (XAF)</div>
+                  <div style="font-size:0.76rem;text-transform:uppercase;font-weight:700;color:var(--md-warm-anthracite);">Total réglé (XAF · Exonéré de TVA — IGS)</div>
                   <div style="font-size:0.76rem;color:var(--md-dark-cyan);">Confirmation webhook HMAC-SHA256 validée</div>
                 </div>
                 <div class="pay-total-val">${renderDualPriceHtml(payment.amount, { variant: 'stacked' })}</div>
@@ -253,6 +284,30 @@
                 Conservez votre référence commande (<strong>${esc(primaryOrderRef)}</strong>) pour suivre la livraison numérique de votre dossier (PDF, DWG, Note de calcul validation ONIGC / validation ONAC &amp; DQE) sous 48h–72h ouvrées.
               </p>
 
+              <!-- Vérification en ligne & QR Code du reçu -->
+              <div class="receipt-verify-box" aria-label="Vérification en ligne du reçu">
+                ${receiptQrSvg ? `<div class="receipt-verify-qr">${receiptQrSvg}</div>` : ''}
+                <div style="min-width:0;flex:1;">
+                  <div class="receipt-verify-kicker">Vérification d’authenticité du reçu · ${esc(receiptRef)}</div>
+                  <div style="font-size:0.78rem;color:var(--md-surface-dark);margin-top:3px;line-height:1.45;">
+                    Scannez ce QR Code ISO ou vérifiez ce justificatif en ligne sur le registre officiel SIDI-CAM :
+                  </div>
+                  <a href="${esc(receiptVerifyUrl)}" target="_blank" rel="noopener noreferrer" class="receipt-verify-url">
+                    ${esc(receiptVerifyUrl)} ↗
+                  </a>
+                </div>
+              </div>
+
+              <!-- Mention légale & propriété intellectuelle -->
+              <footer class="receipt-legal-footer">
+                <div>
+                  <strong>${esc(RECEIPT_LEGAL.companyName)}</strong> — ${esc(RECEIPT_LEGAL.city)} · <strong>NIU : ${esc(RECEIPT_LEGAL.niu)}</strong> (${esc(RECEIPT_LEGAL.taxRegime)}).
+                </div>
+                <p style="margin:6px 0 0;">
+                  ${esc(RECEIPT_LEGAL.legalNotice)}
+                </p>
+              </footer>
+
               ${(() => {
                 const logs = Array.isArray(payment.notifications) ? payment.notifications : [];
                 if (logs.length === 0) return '';
@@ -264,7 +319,7 @@
                   })
                   .join(' ');
                 return `
-                  <div class="no-print" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;border-radius:7px;background:rgba(61,135,155,0.09);border:1px solid rgba(61,135,155,0.3);font-size:0.78rem;color:var(--md-anthracite-blue);">
+                  <div class="no-print" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;margin-top:14px;border-radius:7px;background:rgba(61,135,155,0.09);border:1px solid rgba(61,135,155,0.3);font-size:0.78rem;color:var(--md-anthracite-blue);">
                     <strong>Notifications client :</strong> ${tags}
                   </div>
                 `;
@@ -272,7 +327,7 @@
 
               <div class="no-print-actions">
                 <button type="button" class="btn btn-primary" onclick="window.print()">🖨️ Imprimer / Enregistrer le reçu PDF</button>
-                <a href="verify.html?order=${encodeURIComponent(primaryOrderRef)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">Certificat &amp; QR Mairie ↗</a>
+                <a href="${esc(receiptVerifyUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">Vérifier ce reçu &amp; QR Mairie ↗</a>
                 ${payment.whatsappShareUrl ? `<a href="${esc(payment.whatsappShareUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline">Partager reçu WhatsApp ↗</a>` : ''}
                 <a href="${trackUrl}" class="btn btn-outline">Suivre ma commande →</a>
                 <a href="index.html#catalogue" class="btn btn-outline">Retour au catalogue</a>

@@ -116,12 +116,8 @@
   }
 
   function computeSelectedTotal(project) {
-    const { PACK_PRICING_DEFAULTS } = global.SIDICAM.data;
-    const basePrice =
-      selectedPack === 'calc'
-        ? Number(project.priceCalcOnly) ||
-          Math.round((Number(project.priceFullPack) || 0) * PACK_PRICING_DEFAULTS.calcOnlyRatio)
-        : Number(project.priceFullPack) || 0;
+    const { computeFormulaPrice } = global.SIDICAM.data;
+    const basePrice = computeFormulaPrice(project, selectedPack);
 
     const flexList = getActiveFlexList(project);
     const flexSum = selectedFlexKeys.reduce((acc, key) => {
@@ -183,7 +179,12 @@
     if (!root || !detailData) return;
 
     const { getLang, renderDualPriceHtml, formatDualPriceText, t } = global.SIDICAM.i18n;
-    const { PACK_PRICING_DEFAULTS, MODULE_NAMES, getValidationBadgeLabel } = global.SIDICAM.data;
+    const {
+      DOSSIER_FORMULAS,
+      computeFormulaPrice,
+      MODULE_NAMES,
+      getValidationBadgeLabel,
+    } = global.SIDICAM.data;
     const lang = getLang();
     const { project, front, engineer, similar, pricing, simulatorConfig } = detailData;
 
@@ -211,10 +212,8 @@
     const flexList = getActiveFlexList(project);
     const { basePrice, total } = computeSelectedTotal(project);
     const budget = computeConstructionBudget(project, simulatorConfig, pricing);
-
-    const calcPrice =
-      Number(project.priceCalcOnly) ||
-      Math.round((Number(project.priceFullPack) || 0) * PACK_PRICING_DEFAULTS.calcOnlyRatio);
+    const activeFormula =
+      DOSSIER_FORMULAS.find((f) => f.id === selectedPack) || DOSSIER_FORMULAS[0];
 
     const dqe = project.dqeQuantities || { cementBags: 0, steelKg: 0, blocksCount: 0, timberM3: 0 };
     const deliverablesSummary =
@@ -379,30 +378,26 @@
                 ${escapeHtml(project.style || 'Architecture bioclimatique')} · ${escapeHtml(project.constructiveSystem)}
               </p>
 
-              <!-- Sélecteur de formule (Pack Complet vs Structure seule) -->
+              <!-- Sélecteur de formule (Dossier Complet / Plans archi seuls / Structure & DQE seuls) -->
               <div class="detail-pack-label">${isEn ? '1. Choose your engineering package' : '1. Choisissez votre formule de dossier'}</div>
               <div class="pack-options-list">
-                <label class="pack-option-card ${selectedPack === 'full' ? 'is-selected' : ''}">
-                  <div class="pack-option-left">
-                    <input type="radio" name="packType" value="full" ${selectedPack === 'full' ? 'checked' : ''} />
-                    <div>
-                      <div class="pack-option-title">${isEn ? 'Full Permit & Execution Pack' : 'Dossier Complet Prêt à Bâtir'}</div>
-                      <div class="pack-option-desc">Plans archi PDF + CAO DWG + Note calcul RSA + DQE FCFA</div>
-                    </div>
-                  </div>
-                  <strong class="pack-option-price">${renderDualPriceHtml(project.priceFullPack, { variant: 'stacked' })}</strong>
-                </label>
-
-                <label class="pack-option-card ${selectedPack === 'calc' ? 'is-selected' : ''}">
-                  <div class="pack-option-left">
-                    <input type="radio" name="packType" value="calc" ${selectedPack === 'calc' ? 'checked' : ''} />
-                    <div>
-                      <div class="pack-option-title">${isEn ? 'Structural & BOQ Study Only' : 'Note de calcul Structure & DQE seul'}</div>
-                      <div class="pack-option-desc">Dimensionnement Eurocodes/CEMAC + Ferraillage + DQE</div>
-                    </div>
-                  </div>
-                  <strong class="pack-option-price">${renderDualPriceHtml(calcPrice, { variant: 'stacked' })}</strong>
-                </label>
+                ${DOSSIER_FORMULAS.map((formula) => {
+                  const isSel = selectedPack === formula.id;
+                  const fText = formula[lang] || formula.fr;
+                  const fPrice = computeFormulaPrice(project, formula.id);
+                  return `
+                    <label class="pack-option-card ${isSel ? 'is-selected' : ''}">
+                      <div class="pack-option-left">
+                        <input type="radio" name="packType" value="${escapeHtml(formula.id)}" ${isSel ? 'checked' : ''} />
+                        <div>
+                          <div class="pack-option-title">${escapeHtml(fText.title)}</div>
+                          <div class="pack-option-desc">${escapeHtml(fText.desc)}</div>
+                        </div>
+                      </div>
+                      <strong class="pack-option-price">${renderDualPriceHtml(fPrice, { variant: 'stacked' })}</strong>
+                    </label>
+                  `;
+                }).join('')}
               </div>
 
               <!-- Options FlexPlan à la carte -->
@@ -443,7 +438,9 @@
                 <div>
                   <div class="detail-total-label">${isEn ? 'Total dossier price' : 'Total de votre dossier'}</div>
                   <div style="font-size:0.74rem;opacity:0.78;">
-                    ${selectedFlexKeys.length > 0 ? `+ ${selectedFlexKeys.length} option(s) FlexPlan` : (isEn ? 'Standard ready-to-build pack' : 'Pack standard prêt à bâtir')}
+                    ${selectedFlexKeys.length > 0
+                      ? `${escapeHtml((activeFormula[lang] || activeFormula.fr).summary)} + ${selectedFlexKeys.length} option(s) ${escapeHtml(MODULE_NAMES.flexPlan)}`
+                      : escapeHtml((activeFormula[lang] || activeFormula.fr).summary)}
                   </div>
                 </div>
                 <div class="detail-total-price">${renderDualPriceHtml(total, { variant: 'stacked' })}</div>
@@ -784,12 +781,19 @@
 
     // Add to Cart button
     document.getElementById('detailAddToCartBtn')?.addEventListener('click', () => {
-      const packPrefix =
-        selectedPack === 'calc' ? '[Note de calcul & Structure] ' : '';
+      const { DOSSIER_FORMULAS } = global.SIDICAM.data;
+      const curLang = global.SIDICAM.i18n.getLang();
+      const formula =
+        (DOSSIER_FORMULAS || []).find((f) => f.id === selectedPack) ||
+        (DOSSIER_FORMULAS && DOSSIER_FORMULAS[0]);
+      const formulaText = (formula && (formula[curLang] || formula.fr)) || null;
+      const packPrefix = formulaText && formulaText.cartTag ? `${formulaText.cartTag} ` : '';
       const finalNotes = (packPrefix + (customNotes || '')).trim();
 
       global.SIDICAM.cart.addItem({
         planId: project.id,
+        packType: selectedPack,
+        packLabel: formulaText ? formulaText.title : '',
         basePrice,
         flexOptions: [...selectedFlexKeys],
         notes: finalNotes,
@@ -892,7 +896,8 @@
         onacValidated: Boolean(fallbackPlan.onacValidated),
         qrCodeId: fallbackPlan.qrCodeId || `SIDI-QR-2026-${fallbackPlan.id}`,
         priceFullPack: fallbackPlan.price,
-        priceCalcOnly: Math.round(fallbackPlan.price * PACK_PRICING_DEFAULTS.calcOnlyRatio),
+        priceArchiOnly: Math.round((fallbackPlan.price * PACK_PRICING_DEFAULTS.archiOnlyRatio) / 250) * 250,
+        priceCalcOnly: Math.round((fallbackPlan.price * PACK_PRICING_DEFAULTS.calcOnlyRatio) / 250) * 250,
         dqeQuantities: { cementBags: 210, steelKg: 1450, blocksCount: 4200, timberM3: 4.5 },
         flexOptions: {},
       },

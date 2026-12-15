@@ -162,6 +162,10 @@
   async function hydrateFromApi() {
     if (global.location && global.location.protocol === 'file:') return;
     try {
+      const slowMs = Number(new URLSearchParams(global.location.search).get('testSlow3g') || 0);
+      if (slowMs > 0 && slowMs <= 15000) {
+        await new Promise((r) => setTimeout(r, slowMs));
+      }
       const res = await fetch('/api/public/bootstrap', { cache: 'no-store' });
       if (!res.ok) return;
       const payload = await res.json();
@@ -316,11 +320,23 @@
   };
 
   document.addEventListener('DOMContentLoaded', async () => {
+    const loader = global.SIDICAM_PLANS_LOADER;
+    if (loader && typeof loader.begin === 'function') {
+      loader.begin(async () => {
+        await hydrateFromApi();
+        renderStaticPricingWidgets();
+        global.SIDICAM.catalog.init();
+        loader.complete();
+      });
+    }
     await hydrateFromApi();
     bindGlobalUi();
     renderStaticPricingWidgets();
     global.SIDICAM.cart.init();
     global.SIDICAM.catalog.init();
+    if (loader && typeof loader.complete === 'function') {
+      loader.complete();
+    }
     global.SIDICAM.flexplan.init();
     global.SIDICAM.simulator.init();
 

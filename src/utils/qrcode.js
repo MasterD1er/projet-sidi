@@ -527,6 +527,19 @@
   }
 
   /**
+   * Construit l'URL publique de vérification d'un reçu de paiement officiel (/verif?rec=...).
+   */
+  function buildReceiptVerifyUrl(receiptRef, baseOrigin) {
+    let origin = baseOrigin || '';
+    if (!origin && typeof window !== 'undefined' && window.location && window.location.origin) {
+      origin = window.location.origin;
+    }
+    const cleanOrigin = origin.replace(/\/+$/, '');
+    const rec = String(receiptRef || '').trim();
+    return rec ? `${cleanOrigin}/verif?rec=${encodeURIComponent(rec)}` : `${cleanOrigin}/verif`;
+  }
+
+  /**
    * Génère un SVG scannable avec quiet zone (4 modules) et couleur charte #042e38 sur #ffffff.
    */
   function renderQrSvgString(text, options) {
@@ -560,6 +573,7 @@
   return {
     generateQrMatrix,
     buildVerifyUrl,
+    buildReceiptVerifyUrl,
     renderQrSvgString,
     _computeFormatBits: computeFormatBits,
   };

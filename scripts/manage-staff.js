@@ -15,7 +15,7 @@ const { DatabaseSync } = require('node:sqlite');
 const auth = require('../backend/auth');
 const store = require('../backend/db');
 
-const VALID_ROLES = ['admin', 'engineer', 'mairie'];
+const VALID_ROLES = ['admin', 'engineer', 'onac', 'mairie'];
 
 function openDb() {
   return new DatabaseSync(store.DB_PATH);
@@ -77,12 +77,20 @@ function main() {
       const exists = db.prepare('SELECT id FROM staff_accounts WHERE lower(email) = ?').get(cleanEmail);
       if (exists) throw new Error(`Un compte existe déjà pour ${cleanEmail}.`);
 
-      const prefix = role === 'mairie' ? 'STAFF-MAIRIE' : role === 'admin' ? 'STAFF-ADMIN' : 'STAFF-ENG';
+      const prefix =
+        role === 'mairie'
+          ? 'STAFF-MAIRIE'
+          : role === 'admin'
+          ? 'STAFF-ADMIN'
+          : role === 'onac'
+          ? 'STAFF-ONAC'
+          : 'STAFF-ONIGC';
       const id = `${prefix}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+      const engineerId = role === 'engineer' || role === 'onac' ? id : '';
       db.prepare(`
         INSERT INTO staff_accounts (id, email, name, role, engineer_id, onigc_reg, password_hash, status)
-        VALUES (?, ?, ?, ?, '', ?, ?, 'Actif')
-      `).run(id, cleanEmail, name.trim(), role, String(reg || '').trim(), auth.hashPassword(password));
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'Actif')
+      `).run(id, cleanEmail, name.trim(), role, engineerId, String(reg || '').trim(), auth.hashPassword(password));
       console.log(`✓ Compte créé : ${id} | ${cleanEmail} | rôle=${role} | ${reg || '—'}`);
       return;
     }

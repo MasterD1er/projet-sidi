@@ -30,6 +30,8 @@
     PAYMENT_CHANNELS: pricing.PAYMENT_CHANNELS,
     CATALOG_FILTER_BOUNDS: pricing.CATALOG_FILTER_BOUNDS,
     PACK_PRICING_DEFAULTS: pricing.PACK_PRICING_DEFAULTS,
+    DOSSIER_FORMULAS: pricing.DOSSIER_FORMULAS,
+    computeFormulaPrice: pricing.computeFormulaPrice,
     DEFAULT_PRICING: pricing.DEFAULT_PRICING,
     PLANS: plansData.getPublishedSeedFrontPlans(),
     SIMULATOR_CONFIG: pricing.computeSimulatorConfig(pricing.DEFAULT_PRICING),

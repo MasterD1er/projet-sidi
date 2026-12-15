@@ -25,6 +25,9 @@ const {
   ORDER_STATUSES,
   LEAD_STATUSES,
   MUNICIPALITY_VERDICTS,
+  STAFF_STATUSES,
+  STAFF_ROLES,
+  getStaffRoleMeta,
   ENGINEERS_ONIGC,
   SEED_PROJECTS,
   SEED_ORDERS,
@@ -83,6 +86,7 @@ function initSchema() {
       norms_json TEXT NOT NULL DEFAULT '[]',
       qr_code_id TEXT DEFAULT '',
       price_full_pack INTEGER NOT NULL DEFAULT 95000,
+      price_archi_only INTEGER NOT NULL DEFAULT 0,
       price_calc_only INTEGER NOT NULL DEFAULT 35000,
       dqe_quantities_json TEXT NOT NULL DEFAULT '{}',
       flex_options_json TEXT NOT NULL DEFAULT '{}',
@@ -158,6 +162,7 @@ function initSchema() {
       role TEXT NOT NULL DEFAULT 'engineer',
       engineer_id TEXT DEFAULT '',
       onigc_reg TEXT DEFAULT '',
+      specialty TEXT DEFAULT '',
       password_hash TEXT NOT NULL,
       status TEXT NOT NULL DEFAULT 'Actif',
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -224,6 +229,16 @@ function initSchema() {
       wa_link TEXT DEFAULT ''
     );
   `);
+
+  // Safe schema migration for existing SQLite databases
+  const staffCols = db.prepare('PRAGMA table_info(staff_accounts)').all().map((c) => c.name);
+  if (!staffCols.includes('specialty')) {
+    db.exec("ALTER TABLE staff_accounts ADD COLUMN specialty TEXT DEFAULT ''");
+  }
+  const projectCols = db.prepare('PRAGMA table_info(projects)').all().map((c) => c.name);
+  if (!projectCols.includes('price_archi_only')) {
+    db.exec('ALTER TABLE projects ADD COLUMN price_archi_only INTEGER NOT NULL DEFAULT 0');
+  }
 }
 
 function safeJson(str, fallback) {
@@ -269,6 +284,9 @@ function rowToProject(row) {
     norms: safeJson(row.norms_json, []),
     qrCodeId: row.qr_code_id || '',
     priceFullPack: Number(row.price_full_pack) || 0,
+    priceArchiOnly:
+      Number(row.price_archi_only) ||
+      pricingConfig.computeFormulaPrice({ priceFullPack: Number(row.price_full_pack) || 0 }, 'archi'),
     priceCalcOnly: Number(row.price_calc_only) || 0,
     dqeQuantities: safeJson(row.dqe_quantities_json, { cementBags: 0, steelKg: 0, blocksCount: 0, timberM3: 0 }),
     flexOptions: safeJson(row.flex_options_json, {}),
@@ -305,7 +323,7 @@ function upsertProject(proj) {
       bedrooms, suites, bathrooms, parking, roof_type, constructive_system,
       bioclimatic_options_json, foundation_type, main_image, gallery3d_json,
       blueprint_files_json, deliverables_json, onigc_validated, engineer_id,
-      norms_json, qr_code_id, price_full_pack, price_calc_only,
+      norms_json, qr_code_id, price_full_pack, price_archi_only, price_calc_only,
       dqe_quantities_json, flex_options_json, popular_rank, front_meta_json, updated_at
     ) VALUES (
       ?, ?, ?, ?, ?, ?, ?,
@@ -313,7 +331,7 @@ function upsertProject(proj) {
       ?, ?, ?, ?, ?, ?,
       ?, ?, ?, ?,
       ?, ?, ?, ?,
-      ?, ?, ?, ?,
+      ?, ?, ?, ?, ?,
       ?, ?, ?, ?, datetime('now')
     )
     ON CONFLICT(id) DO UPDATE SET
@@ -346,6 +364,7 @@ function upsertProject(proj) {
       norms_json = excluded.norms_json,
       qr_code_id = excluded.qr_code_id,
       price_full_pack = excluded.price_full_pack,
+      price_archi_only = excluded.price_archi_only,
       price_calc_only = excluded.price_calc_only,
       dqe_quantities_json = excluded.dqe_quantities_json,
       flex_options_json = excluded.flex_options_json,
@@ -353,6 +372,12 @@ function upsertProject(proj) {
       front_meta_json = excluded.front_meta_json,
       updated_at = datetime('now')
   `);
+
+  const resolvedFullPack = Number(proj.priceFullPack) || PACK_PRICING_DEFAULTS.defaultFullPack;
+  const resolvedArchiOnly =
+    Number(proj.priceArchiOnly) > 0
+      ? Number(proj.priceArchiOnly)
+      : pricingConfig.computeFormulaPrice({ priceFullPack: resolvedFullPack }, 'archi');
 
   stmt.run(
     String(proj.id).trim(),
@@ -384,7 +409,8 @@ function upsertProject(proj) {
     proj.engineerId || 'eng-1',
     JSON.stringify(Array.isArray(proj.norms) ? proj.norms : []),
     proj.qrCodeId || `SIDI-QR-2026-${Date.now().toString().slice(-4)}`,
-    Number(proj.priceFullPack) || PACK_PRICING_DEFAULTS.defaultFullPack,
+    resolvedFullPack,
+    resolvedArchiOnly,
     Number(proj.priceCalcOnly) || PACK_PRICING_DEFAULTS.defaultCalcOnly,
     JSON.stringify(proj.dqeQuantities || { cementBags: 0, steelKg: 0, blocksCount: 0, timberM3: 0 }),
     JSON.stringify(proj.flexOptions || {}),
@@ -414,7 +440,8 @@ function getPublicProjectDetail(id) {
   const proj = getProjectById(id);
   if (!proj) return null;
   const front = projectToFront(proj);
-  const engineer = ENGINEERS_ONIGC.find((e) => e.id === proj.engineerId) || ENGINEERS_ONIGC[0];
+  const validators = getAllValidators();
+  const engineer = validators.find((e) => e.id === proj.engineerId) || validators[0];
   const allPublished = getPublishedFrontProjects();
   const similar = allPublished
     .filter((p) => p.id !== proj.id)
@@ -440,16 +467,24 @@ function getProjectById(id) {
 }
 
 /**
- * Vérificateur Mairie (public) : authentifie un dossier par Code QR (SIDI-QR-...),
- * référence modèle (MD-...) ou référence commande (CMD-...).
+ * Vérificateur Mairie & Reçus (public) : authentifie un dossier par Code QR (SIDI-QR-...),
+ * référence modèle (MD-...), référence commande (CMD-...) ou N° de reçu (REC-... / PAY-...).
  */
-function verifyCertificateByCode(rawCode, rawOrderRef) {
+function verifyCertificateByCode(rawCode, rawOrderRef, rawReceiptRef) {
   const query = String(rawCode || '').trim();
   const explicitOrder = String(rawOrderRef || '').trim();
-  if (!query && !explicitOrder) return null;
+  const explicitReceipt = String(rawReceiptRef || '').trim();
+  if (!query && !explicitOrder && !explicitReceipt) return null;
 
   let orderRow = null;
   let projRow = null;
+  let paymentRow = null;
+
+  if (explicitReceipt) {
+    paymentRow = db
+      .prepare('SELECT * FROM payments WHERE LOWER(receipt_number) = LOWER(?) OR LOWER(id) = LOWER(?)')
+      .get(explicitReceipt, explicitReceipt);
+  }
 
   if (explicitOrder) {
     orderRow = db
@@ -466,6 +501,21 @@ function verifyCertificateByCode(rawCode, rawOrderRef) {
       orderRow = db
         .prepare('SELECT * FROM orders WHERE LOWER(id) = LOWER(?)')
         .get(query);
+    }
+
+    if (!projRow && !orderRow && !paymentRow) {
+      paymentRow = db
+        .prepare('SELECT * FROM payments WHERE LOWER(receipt_number) = LOWER(?) OR LOWER(id) = LOWER(?)')
+        .get(query, query);
+    }
+  }
+
+  if (paymentRow && !orderRow) {
+    const pOrderIds = safeJson(paymentRow.order_ids_json, []);
+    if (Array.isArray(pOrderIds) && pOrderIds.length > 0) {
+      orderRow = db
+        .prepare('SELECT * FROM orders WHERE LOWER(id) = LOWER(?)')
+        .get(pOrderIds[0]);
     }
   }
 
@@ -485,7 +535,21 @@ function verifyCertificateByCode(rawCode, rawOrderRef) {
       ? order
       : null;
 
-  const engineer = ENGINEERS_ONIGC.find((e) => e.id === proj.engineerId) || ENGINEERS_ONIGC[0];
+  if (!paymentRow && linkedOrder) {
+    const candidates = db
+      .prepare("SELECT * FROM payments WHERE status = 'paid' ORDER BY paid_at DESC, created_at DESC")
+      .all();
+    paymentRow =
+      candidates.find((p) => {
+        const ids = safeJson(p.order_ids_json, []);
+        return Array.isArray(ids) && ids.some((oid) => String(oid).toLowerCase() === linkedOrder.id.toLowerCase());
+      }) || null;
+  }
+
+  const linkedPayment = paymentRow && paymentRow.status === 'paid' ? rowToPayment(paymentRow) : null;
+
+  const validators = getAllValidators();
+  const engineer = validators.find((e) => e.id === proj.engineerId) || validators[0];
   const isCertified = Boolean(proj.onigcValidated || proj.onacValidated);
   const badgeLabel = getValidationBadgeLabel(proj, 'fr');
 
@@ -496,7 +560,10 @@ function verifyCertificateByCode(rawCode, rawOrderRef) {
     proj.onigcValidated ? 'ONIGC' : 'NO-ONIGC',
     proj.onacValidated ? 'ONAC' : 'NO-ONAC',
     linkedOrder ? linkedOrder.id : 'MODEL',
-  ].join('|');
+    linkedPayment ? linkedPayment.receiptNumber || linkedPayment.id : '',
+  ]
+    .filter(Boolean)
+    .join('|');
   const digest = crypto.createHash('sha256').update(sealSeed).digest('hex').toUpperCase();
   const fingerprint = `MD-${digest.slice(0, 4)}-${digest.slice(4, 8)}-${digest.slice(8, 12)}`;
 
@@ -565,6 +632,23 @@ function verifyCertificateByCode(rawCode, rawOrderRef) {
           city: linkedOrder.city,
           status: linkedOrder.status,
           flexOptions: (linkedOrder.flexOptions || []).map((opt) => enrichFcfaText(opt)),
+        }
+      : null,
+    receipt: linkedPayment
+      ? {
+          receiptNumber: linkedPayment.receiptNumber || linkedPayment.id,
+          paymentId: linkedPayment.id,
+          amount: linkedPayment.amount,
+          currency: linkedPayment.currency,
+          channel: linkedPayment.channel,
+          channelLabel:
+            (pricingConfig.CHANNEL_LABELS && pricingConfig.CHANNEL_LABELS[linkedPayment.channel]) ||
+            linkedPayment.channel,
+          status: linkedPayment.status,
+          paidAt: linkedPayment.paidAt,
+          customerName: linkedPayment.customerName,
+          customerCity: linkedPayment.customerCity,
+          providerRef: linkedPayment.providerRef,
         }
       : null,
   };
@@ -875,7 +959,8 @@ function createOrder(payload) {
   const id = payload.id || `CMD-${yyyy}-${Math.floor(100 + Math.random() * 900)}${Date.now().toString().slice(-2)}`;
 
   const proj = payload.planId ? getProjectById(payload.planId) : null;
-  const eng = proj ? ENGINEERS_ONIGC.find((e) => e.id === proj.engineerId) : ENGINEERS_ONIGC[0];
+  const validators = getAllValidators();
+  const eng = proj ? validators.find((e) => e.id === proj.engineerId) : validators[0];
   const flexArr = Array.isArray(payload.flexOptions) ? payload.flexOptions : [];
   const defaultStatus = payload.status || (flexArr.length > 0 ? 'En modification' : 'Payé');
 
@@ -1178,7 +1263,19 @@ function updateLeadStatus(id, status) {
   return getAllLeads().find((l) => l.id === id);
 }
 
-/* ==================== AUTH, SESSIONS & CLIENT TRACKING ==================== */
+/* ==================== AUTH, SESSIONS, STAFF ACCOUNTS & CLIENT TRACKING ==================== */
+
+const VALID_STAFF_ROLE_IDS = STAFF_ROLES.map((r) => r.id);
+
+function createHttpError(statusCode, message) {
+  const err = new Error(message);
+  err.statusCode = statusCode;
+  return err;
+}
+
+function isValidEmail(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email || '').trim());
+}
 
 function toSafeStaffAccount(row) {
   if (!row) return null;
@@ -1189,8 +1286,43 @@ function toSafeStaffAccount(row) {
     role: row.role,
     engineerId: row.engineer_id || '',
     onigcReg: row.onigc_reg || '',
+    specialty: row.specialty || '',
     status: row.status,
+    createdAt: row.created_at || '',
   };
+}
+
+function getAllValidators() {
+  const list = ENGINEERS_ONIGC.map((e) => Object.assign({}, e));
+  const staffRows = db
+    .prepare("SELECT * FROM staff_accounts WHERE role IN ('engineer', 'onac') ORDER BY role ASC, name ASC")
+    .all();
+
+  staffRows.forEach((row) => {
+    const valId = row.engineer_id || row.id;
+    const order = row.role === 'onac' ? 'ONAC' : 'ONIGC';
+    const existing = list.find((e) => e.id === valId);
+    if (existing) {
+      existing.name = row.name || existing.name;
+      existing.reg = row.onigc_reg || existing.reg;
+      existing.order = order;
+      if (row.specialty) existing.specialty = row.specialty;
+      existing.status = row.status;
+      existing.staffAccountId = row.id;
+    } else {
+      list.push({
+        id: valId,
+        name: row.name,
+        reg: row.onigc_reg || order,
+        order,
+        specialty: row.specialty || (order === 'ONAC' ? 'Architecture' : 'Génie Civil'),
+        status: row.status,
+        staffAccountId: row.id,
+      });
+    }
+  });
+
+  return list;
 }
 
 function authenticateStaff(email, password) {
@@ -1236,9 +1368,194 @@ function deleteSession(token) {
 
 function listStaffAccounts() {
   return db
-    .prepare('SELECT * FROM staff_accounts ORDER BY role ASC, name ASC')
+    .prepare(
+      `SELECT * FROM staff_accounts
+       ORDER BY CASE role
+         WHEN 'engineer' THEN 1
+         WHEN 'onac' THEN 2
+         WHEN 'mairie' THEN 3
+         WHEN 'admin' THEN 4
+         ELSE 5
+       END, name ASC`
+    )
     .all()
     .map(toSafeStaffAccount);
+}
+
+function getStaffAccountById(id) {
+  const row = db.prepare('SELECT * FROM staff_accounts WHERE id = ?').get(id);
+  return row ? toSafeStaffAccount(row) : null;
+}
+
+function countActiveAdmins(excludeId) {
+  if (excludeId) {
+    return db
+      .prepare("SELECT COUNT(*) AS c FROM staff_accounts WHERE role = 'admin' AND status = 'Actif' AND id != ?")
+      .get(excludeId).c;
+  }
+  return db
+    .prepare("SELECT COUNT(*) AS c FROM staff_accounts WHERE role = 'admin' AND status = 'Actif'")
+    .get().c;
+}
+
+function createStaffAccount(payload) {
+  const name = String(payload.name || '').trim();
+  const email = String(payload.email || '').trim().toLowerCase();
+  const role = String(payload.role || 'engineer').trim();
+  const reg = String(payload.onigcReg || payload.registration || '').trim();
+  const specialty = String(payload.specialty || '').trim();
+  const password = String(payload.password || '');
+  const status = STAFF_STATUSES.includes(payload.status) ? payload.status : 'Actif';
+
+  if (!name) {
+    throw createHttpError(400, 'Le nom complet est requis.');
+  }
+  if (!isValidEmail(email)) {
+    throw createHttpError(400, 'Veuillez saisir une adresse email professionnelle valide.');
+  }
+  if (!VALID_STAFF_ROLE_IDS.includes(role)) {
+    throw createHttpError(400, `Rôle invalide. Rôles autorisés : ${VALID_STAFF_ROLE_IDS.join(', ')}.`);
+  }
+  if (password.length < 8) {
+    throw createHttpError(400, 'Le mot de passe doit contenir au moins 8 caractères.');
+  }
+
+  const duplicate = db.prepare('SELECT id FROM staff_accounts WHERE lower(email) = ?').get(email);
+  if (duplicate) {
+    throw createHttpError(409, `Un compte existe déjà pour l’adresse ${email}.`);
+  }
+
+  const roleMeta = getStaffRoleMeta(role);
+  const id = `${roleMeta.idPrefix}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+  const isValidator = role === 'engineer' || role === 'onac';
+  const engineerId = isValidator ? String(payload.engineerId || id).trim() : '';
+
+  db.prepare(`
+    INSERT INTO staff_accounts (id, email, name, role, engineer_id, onigc_reg, specialty, password_hash, status)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    id,
+    email,
+    name,
+    role,
+    engineerId,
+    reg,
+    specialty,
+    auth.hashPassword(password),
+    status
+  );
+
+  return getStaffAccountById(id);
+}
+
+function updateStaffAccount(id, payload, actorAccount) {
+  const existing = db.prepare('SELECT * FROM staff_accounts WHERE id = ?').get(id);
+  if (!existing) return null;
+
+  const isSelf = Boolean(actorAccount && actorAccount.id === existing.id);
+  const nextName = payload.name !== undefined ? String(payload.name || '').trim() : existing.name;
+  const nextEmail =
+    payload.email !== undefined ? String(payload.email || '').trim().toLowerCase() : existing.email;
+  const nextRole = payload.role !== undefined ? String(payload.role || '').trim() : existing.role;
+  const nextReg =
+    payload.onigcReg !== undefined
+      ? String(payload.onigcReg || '').trim()
+      : payload.registration !== undefined
+      ? String(payload.registration || '').trim()
+      : existing.onigc_reg || '';
+  const nextSpecialty =
+    payload.specialty !== undefined ? String(payload.specialty || '').trim() : existing.specialty || '';
+  const nextStatus =
+    payload.status !== undefined
+      ? STAFF_STATUSES.includes(payload.status)
+        ? payload.status
+        : existing.status
+      : existing.status;
+  const rawPassword = payload.password !== undefined ? String(payload.password || '') : '';
+
+  if (!nextName) {
+    throw createHttpError(400, 'Le nom complet est requis.');
+  }
+  if (!isValidEmail(nextEmail)) {
+    throw createHttpError(400, 'Veuillez saisir une adresse email professionnelle valide.');
+  }
+  if (!VALID_STAFF_ROLE_IDS.includes(nextRole)) {
+    throw createHttpError(400, `Rôle invalide. Rôles autorisés : ${VALID_STAFF_ROLE_IDS.join(', ')}.`);
+  }
+  if (rawPassword && rawPassword.length < 8) {
+    throw createHttpError(400, 'Le nouveau mot de passe doit contenir au moins 8 caractères.');
+  }
+
+  const duplicate = db
+    .prepare('SELECT id FROM staff_accounts WHERE lower(email) = ? AND id != ?')
+    .get(nextEmail, existing.id);
+  if (duplicate) {
+    throw createHttpError(409, `Un autre compte utilise déjà l’adresse ${nextEmail}.`);
+  }
+
+  if (isSelf && nextStatus !== 'Actif') {
+    throw createHttpError(400, 'Vous ne pouvez pas suspendre votre propre compte administrateur.');
+  }
+  if (isSelf && nextRole !== 'admin') {
+    throw createHttpError(400, 'Vous ne pouvez pas retirer vos propres privilèges administrateur.');
+  }
+  if (
+    existing.role === 'admin' &&
+    existing.status === 'Actif' &&
+    (nextRole !== 'admin' || nextStatus !== 'Actif') &&
+    countActiveAdmins(existing.id) === 0
+  ) {
+    throw createHttpError(400, 'Impossible de suspendre ou rétrograder le dernier administrateur actif.');
+  }
+
+  const isValidator = nextRole === 'engineer' || nextRole === 'onac';
+  const nextEngineerId = isValidator
+    ? String(payload.engineerId !== undefined ? payload.engineerId : existing.engineer_id || existing.id).trim()
+    : '';
+  const nextPasswordHash = rawPassword ? auth.hashPassword(rawPassword) : existing.password_hash;
+
+  db.prepare(`
+    UPDATE staff_accounts
+    SET email = ?, name = ?, role = ?, engineer_id = ?, onigc_reg = ?, specialty = ?, password_hash = ?, status = ?
+    WHERE id = ?
+  `).run(
+    nextEmail,
+    nextName,
+    nextRole,
+    nextEngineerId,
+    nextReg,
+    nextSpecialty,
+    nextPasswordHash,
+    nextStatus,
+    existing.id
+  );
+
+  // Révoquer les sessions actives si suspension, changement de mot de passe ou changement de rôle
+  if (nextStatus !== 'Actif' || Boolean(rawPassword) || nextRole !== existing.role) {
+    db.prepare('DELETE FROM sessions WHERE account_id = ?').run(existing.id);
+  }
+
+  return getStaffAccountById(existing.id);
+}
+
+function deleteStaffAccount(id, actorAccount) {
+  const existing = db.prepare('SELECT * FROM staff_accounts WHERE id = ?').get(id);
+  if (!existing) return false;
+
+  if (actorAccount && actorAccount.id === existing.id) {
+    throw createHttpError(400, 'Vous ne pouvez pas supprimer votre propre compte connecté.');
+  }
+  if (
+    existing.role === 'admin' &&
+    existing.status === 'Actif' &&
+    countActiveAdmins(existing.id) === 0
+  ) {
+    throw createHttpError(400, 'Impossible de supprimer le dernier compte administrateur actif.');
+  }
+
+  db.prepare('DELETE FROM sessions WHERE account_id = ?').run(existing.id);
+  const res = db.prepare('DELETE FROM staff_accounts WHERE id = ?').run(existing.id);
+  return res.changes > 0;
 }
 
 function normalizeDigits(str) {
@@ -1481,5 +1798,10 @@ module.exports = {
   getSessionAccount,
   deleteSession,
   listStaffAccounts,
+  getStaffAccountById,
+  createStaffAccount,
+  updateStaffAccount,
+  deleteStaffAccount,
+  getAllValidators,
   trackClientOrder,
 };

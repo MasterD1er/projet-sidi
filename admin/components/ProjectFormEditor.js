@@ -12,6 +12,7 @@
     MODULE_NAMES,
     FLEXPLAN_BOUNDS,
     PACK_PRICING_DEFAULTS,
+    computeFormulaPrice,
     TYPOLOGIES,
     BIOCLIMATIC_CHOICES,
     NORMS_CHOICES,
@@ -216,7 +217,7 @@
     `;
   }
 
-  function ProjectFormEditor({ initialProject, onSave, onCancel, onPreview }) {
+  function ProjectFormEditor({ initialProject, validators, currentUser, onSave, onCancel, onPreview }) {
     const [activeTab, setActiveTab] = useState(1);
     const [form, setForm] = useState(() => JSON.parse(JSON.stringify(initialProject)));
     const [badgeInput, setBadgeInput] = useState('');
@@ -224,6 +225,10 @@
     const [uploadStatus, setUploadStatus] = useState('');
 
     const QrCodeSvg = global.SIDICAM_ADMIN.QrCodeSvg;
+    const validatorList = Array.isArray(validators) && validators.length > 0 ? validators : ENGINEERS_ONIGC;
+    const role = (currentUser && currentUser.role) || 'admin';
+    const canToggleOnigc = role === 'admin' || role === 'engineer';
+    const canToggleOnac = role === 'admin' || role === 'onac';
 
     async function handleRealUpload(fileList, scope, onUploaded) {
       if (!fileList || fileList.length === 0) return;
@@ -290,7 +295,7 @@
       setBadgeInput('');
     }
 
-    const selectedEng = ENGINEERS_ONIGC.find((e) => e.id === form.engineerId) || ENGINEERS_ONIGC[0];
+    const selectedEng = validatorList.find((e) => e.id === form.engineerId) || validatorList[0];
 
     return html`
       <div className="bg-white rounded-lg border border-[#042e38]/15 shadow-sm overflow-hidden">
@@ -807,33 +812,59 @@
                     onChange=${(e) => updateField('engineerId', e.target.value)}
                     className="w-full px-3 py-2 rounded border border-[#042e38]/25 text-sm bg-white"
                   >
-                    ${ENGINEERS_ONIGC.map(
+                    ${validatorList.map(
                       (eng) => html`
-                        <option key=${eng.id} value=${eng.id}>${eng.name} — ${eng.reg}</option>
+                        <option key=${eng.id} value=${eng.id}>
+                          [${eng.order || 'ONIGC'}] ${eng.name} — ${eng.reg}
+                        </option>
                       `
                     )}
                   </select>
                 </div>
 
                 <div className="space-y-2.5">
-                  <label className="flex items-center gap-2.5 text-sm font-semibold text-[#042e38] cursor-pointer">
+                  <label
+                    className=${`flex items-center gap-2.5 text-sm font-semibold text-[#042e38] ${
+                      canToggleOnigc ? 'cursor-pointer' : 'opacity-65 cursor-not-allowed'
+                    }`}
+                  >
                     <input
                       type="checkbox"
+                      disabled=${!canToggleOnigc}
                       checked=${Boolean(form.onigcValidated)}
-                      onChange=${(e) => updateField('onigcValidated', e.target.checked)}
+                      onChange=${(e) => canToggleOnigc && updateField('onigcValidated', e.target.checked)}
                       className="w-4 h-4 accent-[#3d879b]"
                     />
-                    <span>Dossier visé — ${MODULE_NAMES.onigcValidation} / Normes CEMAC</span>
+                    <span>
+                      Dossier visé — ${MODULE_NAMES.onigcValidation} / Normes CEMAC
+                      ${!canToggleOnigc
+                        ? html`<span className="ml-1.5 text-[11px] font-normal text-[#6e695e]">
+                            (Réservé aux validateurs ${MODULE_NAMES.onigcValidation})
+                          </span>`
+                        : null}
+                    </span>
                   </label>
 
-                  <label className="flex items-center gap-2.5 text-sm font-semibold text-[#042e38] cursor-pointer">
+                  <label
+                    className=${`flex items-center gap-2.5 text-sm font-semibold text-[#042e38] ${
+                      canToggleOnac ? 'cursor-pointer' : 'opacity-65 cursor-not-allowed'
+                    }`}
+                  >
                     <input
                       type="checkbox"
+                      disabled=${!canToggleOnac}
                       checked=${Boolean(form.onacValidated)}
-                      onChange=${(e) => updateField('onacValidated', e.target.checked)}
+                      onChange=${(e) => canToggleOnac && updateField('onacValidated', e.target.checked)}
                       className="w-4 h-4 accent-[#3d879b]"
                     />
-                    <span>Dossier visé — ${MODULE_NAMES.onacValidation}</span>
+                    <span>
+                      Dossier visé — ${MODULE_NAMES.onacValidation}
+                      ${!canToggleOnac
+                        ? html`<span className="ml-1.5 text-[11px] font-normal text-[#6e695e]">
+                            (Réservé aux validateurs ${MODULE_NAMES.onacValidation})
+                          </span>`
+                        : null}
+                    </span>
                   </label>
                 </div>
 
@@ -898,9 +929,11 @@
                   Tarification du dossier (FCFA) & Quantités DQE
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <label className="block text-xs font-bold text-[#042e38] mb-1">Prix Pack Complet (FCFA)</label>
+                    <label className="block text-xs font-bold text-[#042e38] mb-1">
+                      Dossier Complet Prêt à Bâtir (FCFA)
+                    </label>
                     <input
                       type="number"
                       step=${PACK_PRICING_DEFAULTS.step}
@@ -911,7 +944,24 @@
                     <div className="text-[11px] text-[#6e695e] mt-1">${formatUSD(form.priceFullPack)}</div>
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-[#042e38] mb-1">Prix Note de calcul seule (FCFA)</label>
+                    <label className="block text-xs font-bold text-[#042e38] mb-1">
+                      Plans architecturaux seuls (FCFA)
+                    </label>
+                    <input
+                      type="number"
+                      step=${PACK_PRICING_DEFAULTS.step}
+                      value=${form.priceArchiOnly || computeFormulaPrice(form, 'archi')}
+                      onInput=${(e) => updateField('priceArchiOnly', Number(e.target.value) || 0)}
+                      className="w-full px-3 py-2 rounded border border-[#042e38]/25 text-sm font-display"
+                    />
+                    <div className="text-[11px] text-[#6e695e] mt-1">
+                      ${formatUSD(form.priceArchiOnly || computeFormulaPrice(form, 'archi'))}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-[#042e38] mb-1">
+                      Note de calcul Structure & DQE seuls (FCFA)
+                    </label>
                     <input
                       type="number"
                       step=${PACK_PRICING_DEFAULTS.step}
@@ -1011,9 +1061,11 @@
         <!-- Bottom Action Bar -->
         <div className="px-6 py-4 bg-[#f4f6f8] border-t border-[#042e38]/15 flex flex-wrap items-center justify-between gap-3">
           <div className="text-xs text-[#6e695e] flex flex-wrap items-center gap-2">
-            <span>Pack complet : <${DualPrice} amount=${form.priceFullPack} /></span>
+            <span>Dossier complet : <${DualPrice} amount=${form.priceFullPack} /></span>
             <span>·</span>
-            <span>Note seule : <${DualPrice} amount=${form.priceCalcOnly} /></span>
+            <span>Plans archi seuls : <${DualPrice} amount=${form.priceArchiOnly || computeFormulaPrice(form, 'archi')} /></span>
+            <span>·</span>
+            <span>Structure & DQE seuls : <${DualPrice} amount=${form.priceCalcOnly} /></span>
           </div>
 
           <div className="flex flex-wrap gap-2.5">

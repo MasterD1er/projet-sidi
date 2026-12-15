@@ -12,6 +12,7 @@
     INITIAL_ORDERS,
     INITIAL_PRICING,
     INITIAL_USERS,
+    ENGINEERS_ONIGC,
     createBlankProject,
     Sidebar,
     DashboardView,
@@ -67,6 +68,9 @@
     const [pricing, setPricing] = useState(INITIAL_PRICING);
     const [users, setUsers] = useState(INITIAL_USERS);
     const [leads, setLeads] = useState([]);
+    const [staffAccounts, setStaffAccounts] = useState([]);
+    const [validators, setValidators] = useState(ENGINEERS_ONIGC);
+    const [autoOpenStaffRole, setAutoOpenStaffRole] = useState('');
     const [municipalityChecks, setMunicipalityChecks] = useState([]);
     const [notificationLogs, setNotificationLogs] = useState([]);
     const [editingProject, setEditingProject] = useState(null);
@@ -95,6 +99,10 @@
         setPricing(data.pricing || INITIAL_PRICING);
         setUsers(data.users || []);
         setLeads(data.leads || []);
+        setStaffAccounts(data.staffAccounts || []);
+        if (Array.isArray(data.engineers) && data.engineers.length > 0) {
+          setValidators(data.engineers);
+        }
         setMunicipalityChecks(data.municipalityChecks || []);
         setNotificationLogs(data.notificationLogs || []);
         setApiConnected(true);
@@ -332,6 +340,62 @@
       }
     }
 
+    async function handleCreateStaffAccount(payload) {
+      const data = await apiRequest('/api/staff-accounts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (data.account) {
+        setStaffAccounts((prev) => [data.account, ...prev]);
+        if (Array.isArray(data.engineers)) setValidators(data.engineers);
+        notify(`Compte créé pour ${data.account.name} (${data.account.email}).`);
+      }
+      return data.account;
+    }
+
+    async function handleUpdateStaffAccount(id, payload) {
+      try {
+        const data = await apiRequest(`/api/staff-accounts/${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        if (data.account) {
+          setStaffAccounts((prev) => prev.map((a) => (a.id === id ? data.account : a)));
+          if (currentUser && currentUser.id === id) {
+            setCurrentUser(data.account);
+          }
+          if (Array.isArray(data.engineers)) setValidators(data.engineers);
+          notify(`Compte ${data.account.name} mis à jour (${data.account.status}).`);
+        }
+        return data.account;
+      } catch (err) {
+        notify('Erreur mise à jour compte : ' + err.message);
+        throw err;
+      }
+    }
+
+    async function handleDeleteStaffAccount(id) {
+      try {
+        const target = staffAccounts.find((a) => a.id === id);
+        const data = await apiRequest(`/api/staff-accounts/${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+        });
+        setStaffAccounts((prev) => prev.filter((a) => a.id !== id));
+        if (Array.isArray(data.engineers)) setValidators(data.engineers);
+        notify(`Compte ${target ? target.name : id} supprimé.`);
+      } catch (err) {
+        notify('Erreur suppression compte : ' + err.message);
+        throw err;
+      }
+    }
+
+    function handleManageValidators() {
+      setActiveView('users');
+      setEditingProject(null);
+    }
+
     if (authChecking) {
       return html`
         <div className="min-h-screen bg-[#042e38] text-white flex items-center justify-center text-sm">
@@ -350,6 +414,7 @@
       projects: projects.length,
       flexPending: orders.filter((o) => o.status === 'En modification').length,
       municipalityChecks: municipalityChecks.length,
+      staffAccounts: staffAccounts.length,
     };
 
     return html`
@@ -422,12 +487,15 @@
               onNavigate=${handleSelectView}
               onInspectOrder=${handleInspectOrder}
               onNewProject=${handleNewProject}
+              onManageValidators=${handleManageValidators}
             />`}
 
             ${activeView === 'projects' &&
             !isMairie &&
             html`<${ProjectsView}
               projects=${projects}
+              validators=${validators}
+              currentUser=${currentUser}
               editingProject=${editingProject}
               onStartEdit=${(proj) => setEditingProject(proj)}
               onCancelEdit=${() => setEditingProject(null)}
@@ -458,6 +526,7 @@
             html`<${QrRegistryView}
               projects=${projects}
               orders=${orders}
+              validators=${validators}
               municipalityChecks=${municipalityChecks}
               currentUser=${currentUser}
               onRecordCheck=${handleRecordMunicipalityCheck}
@@ -468,6 +537,13 @@
             html`<${UsersView}
               users=${users}
               leads=${leads}
+              staffAccounts=${staffAccounts}
+              currentUser=${currentUser}
+              autoOpenRole=${autoOpenStaffRole}
+              onConsumeAutoOpen=${() => setAutoOpenStaffRole('')}
+              onCreateStaffAccount=${handleCreateStaffAccount}
+              onUpdateStaffAccount=${handleUpdateStaffAccount}
+              onDeleteStaffAccount=${handleDeleteStaffAccount}
               onToggleUserStatus=${handleToggleUserStatus}
               onUpdateLeadStatus=${handleUpdateLeadStatus}
             />`}

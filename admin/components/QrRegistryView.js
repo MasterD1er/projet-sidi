@@ -85,10 +85,11 @@
     return 'bg-[#042e38] text-white';
   }
 
-  function QrRegistryView({ projects, orders, municipalityChecks, currentUser, onRecordCheck }) {
+  function QrRegistryView({ projects, orders, validators, municipalityChecks, currentUser, onRecordCheck }) {
     const safeProjects = Array.isArray(projects) ? projects : [];
     const safeOrders = Array.isArray(orders) ? orders : [];
     const safeChecks = Array.isArray(municipalityChecks) ? municipalityChecks : [];
+    const validatorList = Array.isArray(validators) && validators.length > 0 ? validators : ENGINEERS_ONIGC;
     const verdicts = Array.isArray(MUNICIPALITY_VERDICTS) && MUNICIPALITY_VERDICTS.length
       ? MUNICIPALITY_VERDICTS
       : ['Conforme', 'Réserve technique', 'Anomalie / Rejet'];
@@ -294,7 +295,7 @@
             ? (() => {
                 const match = lookupResult.project;
                 const ord = lookupResult.order;
-                const eng = ENGINEERS_ONIGC.find((e) => e.id === match.engineerId) || ENGINEERS_ONIGC[0];
+                const eng = validatorList.find((e) => e.id === match.engineerId) || validatorList[0];
                 const verifyHref = ord
                   ? `verify.html?qr=${encodeURIComponent(match.qrCodeId)}&order=${encodeURIComponent(ord.id)}`
                   : `verify.html?qr=${encodeURIComponent(match.qrCodeId)}`;
@@ -551,7 +552,7 @@
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
             ${certified.map((proj) => {
-              const eng = ENGINEERS_ONIGC.find((e) => e.id === proj.engineerId) || ENGINEERS_ONIGC[0];
+              const eng = validatorList.find((e) => e.id === proj.engineerId) || validatorList[0];
               return html`
                 <div key=${proj.id} className="bg-white rounded-lg border border-[#042e38]/12 p-4 shadow-sm flex gap-4 items-start">
                   <${QrCodeSvg} code=${proj.qrCodeId} size=${96} />

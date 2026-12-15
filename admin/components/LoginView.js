@@ -1,5 +1,5 @@
 /**
- * SIDI-CAM Back-Office — Écran de connexion sécurisé (Admin & Ingénieur ONIGC)
+ * SIDI-CAM Back-Office — Écran de connexion sécurisé (Admin, Validateurs ONIGC / ONAC & Agent Mairie)
  * Master Design SARL — Yaoundé, Cameroun
  */
 (function (global) {

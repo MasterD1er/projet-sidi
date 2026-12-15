@@ -14,7 +14,15 @@
     return 'bg-[#042e38] text-white border-[#042e38]';
   }
 
-  function DashboardView({ projects, orders, onNavigate, onInspectOrder, onNewProject, currentUser }) {
+  function DashboardView({
+    projects,
+    orders,
+    onNavigate,
+    onInspectOrder,
+    onNewProject,
+    onManageValidators,
+    currentUser,
+  }) {
     const isAdmin = !currentUser || currentUser.role === 'admin';
     const publishedCount = projects.filter((p) => p.status === 'publie').length;
     const paidOrders = orders.filter((o) => o.status !== 'En attente de paiement' && o.status !== 'Annulé');
@@ -62,6 +70,14 @@
             </h1>
           </div>
           <div className="flex flex-wrap gap-2">
+            ${isAdmin &&
+            html`<button
+              type="button"
+              onClick=${() => (onManageValidators ? onManageValidators() : onNavigate('users'))}
+              className="px-4 py-2 rounded bg-[#042e38] text-white text-sm font-semibold hover:bg-[#3d879b] transition"
+            >
+              Comptes Validateurs (${MODULE_NAMES.onigcValidation} / ${MODULE_NAMES.onacValidation})
+            </button>`}
             ${isAdmin &&
             html`<button
               type="button"

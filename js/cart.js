@@ -33,6 +33,8 @@
     items.push({
       uid: 'item-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
       planId: entry.planId,
+      packType: entry.packType || 'full',
+      packLabel: entry.packLabel || '',
       basePrice: entry.basePrice,
       flexOptions: entry.flexOptions || [],
       notes: entry.notes || '',
@@ -127,19 +129,25 @@
       .map((item) => {
         const plan = PLANS.find((p) => p.id === item.planId);
         const title = plan ? plan.title[lang] : item.planId;
+        const hasFlex = item.flexOptions && item.flexOptions.length > 0;
+        const cleanDisplayNote = String(item.notes || '')
+          .replace(/^\[[^\]]+\]\s*/, '')
+          .trim();
         const optHtml =
-          item.flexOptions && item.flexOptions.length > 0
+          hasFlex || cleanDisplayNote
             ? `<ul class="cart-item-options">
-                ${item.flexOptions
+                ${(item.flexOptions || [])
                   .map((optId) => {
                     const opt = FLEXPLAN_OPTIONS.find((o) => o.id === optId);
                     if (!opt) return '';
                     return `<li><span>+ ${opt[lang].name}</span> <strong style="float:right;">${formatDualPriceText(opt.price)}</strong></li>`;
                   })
                   .join('')}
-                ${item.notes ? `<li style="color:var(--md-warm-anthracite);font-style:italic;">"${escapeHtml(item.notes)}"</li>` : ''}
+                ${cleanDisplayNote ? `<li style="color:var(--md-warm-anthracite);font-style:italic;">"${escapeHtml(cleanDisplayNote)}"</li>` : ''}
               </ul>`
             : '';
+
+        const formulaMeta = item.packLabel ? `${escapeHtml(item.packLabel)} · ` : '';
 
         return `
           <div class="cart-item">
@@ -147,7 +155,7 @@
               <div class="cart-item-title">${escapeHtml(title)}</div>
               <div class="cart-item-price">${renderDualPriceHtml(item.totalPrice, { variant: 'stacked' })}</div>
             </div>
-            <div class="cart-item-sub">${t('cart.item.base')}: ${formatDualPriceText(item.basePrice)} · ${escapeHtml(item.planId)}</div>
+            <div class="cart-item-sub">${formulaMeta}${t('cart.item.base')}: ${formatDualPriceText(item.basePrice)} · ${escapeHtml(item.planId)}</div>
             ${optHtml}
             <button type="button" class="cart-remove-btn" data-remove-uid="${item.uid}">${t('cart.item.remove')}</button>
           </div>

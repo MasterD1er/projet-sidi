@@ -1,10 +1,12 @@
 <!DOCTYPE html>
 <html lang="fr">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SIDI-CAM — Master Design | Design your future</title>
-  <meta name="description" content="SIDI-CAM par Master Design SARL (Yaoundé, Cameroun) : catalogue de plans certifiés ONIGC / CEMAC, module FlexPlan à la carte et simulateur budgétaire en FCFA." />
+  <meta name="description"
+    content="SIDI-CAM par Master Design SARL (Yaoundé, Cameroun) : catalogue de plans certifiés ONIGC / CEMAC, module FlexPlan à la carte et simulateur budgétaire en FCFA." />
   <link rel="icon" type="image/png" href="public/logo-master-design.png" />
   <link rel="apple-touch-icon" href="public/logo-master-design.png" />
 
@@ -12,7 +14,8 @@
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="SIDI-CAM — Master Design SARL" />
   <meta property="og:title" content="SIDI-CAM — Master Design | Design your future" />
-  <meta property="og:description" content="Catalogue de plans d'architecture bioclimatiques certifiés ONIGC / CEMAC, module FlexPlan sur mesure et simulateur budgétaire FCFA." />
+  <meta property="og:description"
+    content="Catalogue de plans d'architecture bioclimatiques certifiés ONIGC / CEMAC, module FlexPlan sur mesure et simulateur budgétaire FCFA." />
   <meta property="og:image" content="/public/logo-master-design-3d.jpg" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="SIDI-CAM — Master Design | Design your future" />
@@ -21,11 +24,16 @@
   <!-- Google Fonts fallback alongside local Oswald Stencil & Artifakt Element -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Oswald:wght@500;600;700&family=Saira+Stencil+One&display=swap" rel="stylesheet" />
+  <link
+    href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Oswald:wght@500;600;700&family=Saira+Stencil+One&display=swap"
+    rel="stylesheet" />
 
   <link rel="stylesheet" href="styles/tokens.css" />
   <link rel="stylesheet" href="styles/main.css" />
+  <link rel="stylesheet" href="styles/chatbot.css" />
+  <link rel="stylesheet" href="styles/animated-bg.css" />
 </head>
+
 <body>
   <!-- ================= HEADER ================= -->
   <header class="site-header">
@@ -34,7 +42,8 @@
         <div class="topbar-meta">
           <span data-i18n="brand.by">Porté par Master Design SARL · Yaoundé, Cameroun</span>
           <span>·</span>
-          <span>validation ONIGC · validation ONAC · <a href="verify.html" style="color:#ffffff;text-decoration:underline;font-weight:600;">Vérificateur Mairie</a></span>
+          <span>validation ONIGC · validation ONAC · <a href="verify.html"
+              style="color:#ffffff;text-decoration:underline;font-weight:600;">Vérificateur Mairie</a></span>
         </div>
         <div class="lang-switch" role="group" aria-label="Language switcher">
           <button type="button" class="lang-btn is-active" data-lang="fr">FR</button>
@@ -54,11 +63,13 @@
             <span class="brand-sidi">SIDI-CAM</span>
             <span class="brand-tag">MASTER DESIGN</span>
           </div>
-          <div class="brand-sub" data-i18n="brand.subtitle">Système d'Ingénierie Démocratisée &amp; Urbanisme Numérique</div>
+          <div class="brand-sub" data-i18n="brand.subtitle">Système d'Ingénierie Démocratisée &amp; Urbanisme Numérique
+          </div>
         </div>
       </a>
 
       <nav class="main-nav" id="mainNav" aria-label="Navigation principale">
+
         <a href="#catalogue" class="nav-link" data-i18n="nav.catalog">Catalogue de plans</a>
         <a href="#flexplan" class="nav-link" data-i18n="nav.flexplan">FlexPlan</a>
         <a href="#simulateur" class="nav-link" data-i18n="nav.simulator">Simulateur budget</a>
@@ -66,12 +77,14 @@
       </nav>
 
       <div class="header-actions">
-        <button type="button" class="btn btn-outline btn-sm" id="openTrackOrderBtn" data-i18n="nav.track" style="padding:7px 12px;font-size:0.8rem;">
+        <button type="button" class="btn btn-outline btn-sm" id="openTrackOrderBtn" data-i18n="nav.track"
+          style="padding:7px 12px;font-size:0.8rem;">
           Suivre ma commande
         </button>
 
         <button type="button" class="cart-trigger" id="openCartBtn" aria-label="Ouvrir le panier">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            aria-hidden="true">
             <circle cx="9" cy="21" r="1"></circle>
             <circle cx="20" cy="21" r="1"></circle>
             <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
@@ -96,10 +109,13 @@
     <section class="hero-section has-urban-watermark has-urban-watermark-light">
       <div class="container hero-grid">
         <div>
-          <span class="hero-eyebrow" data-i18n="hero.eyebrow">INGÉNIERIE BIOCLIMATIQUE · NORMES CEMAC &amp; EUROCODES</span>
-          <h1 class="hero-title" data-i18n="hero.title">L'architecture certifiée et l'ingénierie de chantier accessibles à tous.</h1>
+          <span class="hero-eyebrow" data-i18n="hero.eyebrow">INGÉNIERIE BIOCLIMATIQUE · NORMES CEMAC &amp;
+            EUROCODES</span>
+          <h1 class="hero-title" data-i18n="hero.title">L'architecture certifiée et l'ingénierie de chantier accessibles
+            à tous.</h1>
           <p class="hero-lead" data-i18n="hero.lead">
-            Accédez à des dossiers complets (plans architecturaux, notes de calcul conformes ONIGC / CEMAC &amp; Eurocodes, DQE détaillé) valorisant nos matériaux locaux : BTC, pierre de taille, bois local et bambou.
+            Accédez à des dossiers complets (plans architecturaux, notes de calcul conformes ONIGC / CEMAC &amp;
+            Eurocodes, DQE détaillé) valorisant nos matériaux locaux : BTC, pierre de taille, bois local et bambou.
           </p>
 
           <div class="hero-badges">
@@ -110,7 +126,9 @@
 
           <div class="hero-ctas">
             <a href="#catalogue" class="btn btn-primary" data-i18n="hero.cta.catalog">Explorer le catalogue</a>
-            <a href="#simulateur" class="btn btn-outline-light" data-i18n="hero.cta.simulator">Simuler mon budget chantier</a>
+            <a href="#simulateur" class="btn btn-outline-light" data-i18n="hero.cta.simulator">Simuler mon budget
+              chantier</a>
+
           </div>
 
           <div class="hero-stats">
@@ -133,7 +151,8 @@
           <div class="hero-showcase-head">
             <span class="hero-showcase-tag" data-i18n="hero.card.tag">DOSSIER TECHNIQUE COMPLET</span>
             <!-- Official Master Design Logo placed cleanly on #042e38 dark badge -->
-            <div class="md-logo-slot md-logo-slot--dark" style="width:48px;height:48px;" title="Master Design SARL — Design your future">
+            <div class="md-logo-slot md-logo-slot--dark" style="width:48px;height:48px;"
+              title="Master Design SARL — Design your future">
               <img src="public/logo-master-design-3d.jpg" alt="Master Design SARL" class="md-logo-img" />
             </div>
           </div>
@@ -170,7 +189,8 @@
       <div class="container">
         <div class="section-header">
           <div class="section-eyebrow" data-i18n="catalog.eyebrow">CATALOGUE E-COMMERCE DE PLANS</div>
-          <h2 class="section-title" data-i18n="catalog.title">Trouvez le plan adapté à votre terrain et à votre budget</h2>
+          <h2 class="section-title" data-i18n="catalog.title">Trouvez le plan adapté à votre terrain et à votre budget
+          </h2>
           <p class="section-subtitle" data-i18n="catalog.subtitle">
             Filtrez par typologie, surface habitable, emprise au sol, nombre de chambres et approche bioclimatique.
           </p>
@@ -182,14 +202,18 @@
             <div class="filter-panel-head">
               <h3 data-i18n="catalog.filters.title">Filtres techniques</h3>
               <div style="display:flex;gap:8px;align-items:center;">
-                <button type="button" class="filter-reset-btn" id="resetFiltersBtn" data-i18n="catalog.filters.reset">Réinitialiser</button>
-                <button type="button" class="filter-reset-btn mobile-filter-toggle" id="closeFiltersBtn" data-i18n="catalog.filters.close">Fermer</button>
+                <button type="button" class="filter-reset-btn" id="resetFiltersBtn"
+                  data-i18n="catalog.filters.reset">Réinitialiser</button>
+                <button type="button" class="filter-reset-btn mobile-filter-toggle" id="closeFiltersBtn"
+                  data-i18n="catalog.filters.close">Fermer</button>
               </div>
             </div>
 
             <div class="filter-group">
-              <label class="filter-label" for="searchInput" data-i18n="catalog.filters.search">Rechercher un modèle ou une ville...</label>
-              <input type="text" id="searchInput" class="filter-input" data-i18n-placeholder="catalog.filters.search" placeholder="Rechercher un modèle ou une ville..." />
+              <label class="filter-label" for="searchInput" data-i18n="catalog.filters.search">Rechercher un modèle ou
+                une ville...</label>
+              <input type="text" id="searchInput" class="filter-input" data-i18n-placeholder="catalog.filters.search"
+                placeholder="Rechercher un modèle ou une ville..." />
             </div>
 
             <div class="filter-group">
@@ -209,19 +233,23 @@
               <div class="filter-label" data-i18n="catalog.filters.dimensions">Emprise max du terrain (m)</div>
               <div class="filter-dims-grid">
                 <div>
-                  <label class="filter-mini-label" for="minLengthInput" data-i18n="catalog.filters.lengthMin">Longueur min (m)</label>
+                  <label class="filter-mini-label" for="minLengthInput" data-i18n="catalog.filters.lengthMin">Longueur
+                    min (m)</label>
                   <input type="number" id="minLengthInput" class="filter-input" min="0" max="40" placeholder="0" />
                 </div>
                 <div>
-                  <label class="filter-mini-label" for="maxLengthInput" data-i18n="catalog.filters.lengthMax">Longueur max (m)</label>
+                  <label class="filter-mini-label" for="maxLengthInput" data-i18n="catalog.filters.lengthMax">Longueur
+                    max (m)</label>
                   <input type="number" id="maxLengthInput" class="filter-input" min="0" max="40" placeholder="25" />
                 </div>
                 <div>
-                  <label class="filter-mini-label" for="minWidthInput" data-i18n="catalog.filters.widthMin">Largeur min (m)</label>
+                  <label class="filter-mini-label" for="minWidthInput" data-i18n="catalog.filters.widthMin">Largeur min
+                    (m)</label>
                   <input type="number" id="minWidthInput" class="filter-input" min="0" max="30" placeholder="0" />
                 </div>
                 <div>
-                  <label class="filter-mini-label" for="maxWidthInput" data-i18n="catalog.filters.widthMax">Largeur max (m)</label>
+                  <label class="filter-mini-label" for="maxWidthInput" data-i18n="catalog.filters.widthMax">Largeur max
+                    (m)</label>
                   <input type="number" id="maxWidthInput" class="filter-input" min="0" max="30" placeholder="20" />
                 </div>
               </div>
@@ -230,7 +258,8 @@
             <div class="filter-group">
               <div class="filter-label" data-i18n="catalog.filters.bedrooms">Chambres / suites</div>
               <div class="bedroom-pills" id="bedroomFilters">
-                <button type="button" class="bed-pill is-active" data-beds="all" data-i18n="catalog.filters.all">Toutes</button>
+                <button type="button" class="bed-pill is-active" data-beds="all"
+                  data-i18n="catalog.filters.all">Toutes</button>
                 <button type="button" class="bed-pill" data-beds="1">1</button>
                 <button type="button" class="bed-pill" data-beds="2">2</button>
                 <button type="button" class="bed-pill" data-beds="3">3</button>
@@ -248,7 +277,8 @@
                 <span data-i18n="catalog.filters.budget">Budget max du dossier (FCFA)</span>
                 <span class="filter-val-readout" id="budgetReadout">350 000 FCFA</span>
               </div>
-              <input type="range" id="maxBudgetRange" class="filter-range" min="45000" max="350000" step="5000" value="350000" />
+              <input type="range" id="maxBudgetRange" class="filter-range" min="45000" max="350000" step="5000"
+                value="350000" />
             </div>
           </aside>
 
@@ -256,7 +286,8 @@
           <div>
             <div class="catalog-toolbar">
               <div style="display:flex;align-items:center;gap:12px;">
-                <button type="button" class="btn btn-outline btn-sm mobile-filter-toggle" id="openFiltersBtn" data-i18n="catalog.filters.open">Filtrer les plans</button>
+                <button type="button" class="btn btn-outline btn-sm mobile-filter-toggle" id="openFiltersBtn"
+                  data-i18n="catalog.filters.open">Filtrer les plans</button>
                 <span class="results-count" id="resultsCount">8 modèle(s) trouvé(s)</span>
               </div>
               <div class="sort-wrap">
@@ -282,9 +313,11 @@
       <div class="container">
         <div class="section-header">
           <div class="section-eyebrow" data-i18n="flex.eyebrow">MODIFICATION À LA CARTE · TARIFS FIXES</div>
-          <h2 class="section-title" data-i18n="flex.title">Module FlexPlan : adaptez votre plan en toute transparence</h2>
+          <h2 class="section-title" data-i18n="flex.title">Module FlexPlan : adaptez votre plan en toute transparence
+          </h2>
           <p class="section-subtitle" data-i18n="flex.subtitle">
-            Sélectionnez un modèle du catalogue et cochez uniquement les adaptations nécessaires à votre parcelle. Chaque modification est chiffrée à tarif fixe en FCFA.
+            Sélectionnez un modèle du catalogue et cochez uniquement les adaptations nécessaires à votre parcelle.
+            Chaque modification est chiffrée à tarif fixe en FCFA.
           </p>
         </div>
 
@@ -302,7 +335,8 @@
 
             <div class="flex-step-box">
               <h3 class="flex-step-title" data-i18n="flex.step3">3. Contraintes terrain (optionnel)</h3>
-              <textarea id="flexNotesInput" class="flex-textarea" data-i18n-placeholder="flex.notes.placeholder" placeholder="Ex : Terrain en pente à Simbock, façade orientée Ouest, ajout d’une citerne enterrée..."></textarea>
+              <textarea id="flexNotesInput" class="flex-textarea" data-i18n-placeholder="flex.notes.placeholder"
+                placeholder="Ex : Terrain en pente à Simbock, façade orientée Ouest, ajout d’une citerne enterrée..."></textarea>
             </div>
           </div>
 
@@ -315,7 +349,8 @@
             </div>
             <div style="font-size:0.86rem;color:rgba(255,255,255,0.78);margin:6px 0 14px;" id="flexBaseName"></div>
 
-            <div style="font-size:0.86rem;font-weight:700;color:#ffffff;" data-i18n="flex.summary.options">Options FlexPlan sélectionnées</div>
+            <div style="font-size:0.86rem;font-weight:700;color:#ffffff;" data-i18n="flex.summary.options">Options
+              FlexPlan sélectionnées</div>
             <ul class="flex-summary-list" id="flexSelectedList"></ul>
 
             <div class="flex-summary-total">
@@ -323,7 +358,8 @@
               <strong class="flex-total-amount" id="flexTotalPrice">100 000 FCFA</strong>
             </div>
 
-            <p class="flex-delay-note" data-i18n="flex.summary.delay">Délai de livraison numérique : 48h à 72h ouvrées</p>
+            <p class="flex-delay-note" data-i18n="flex.summary.delay">Délai de livraison numérique : 48h à 72h ouvrées
+            </p>
 
             <button type="button" class="btn btn-primary btn-block" id="addFlexToCartBtn" data-i18n="flex.btn.add">
               Ajouter ce pack personnalisé au panier
@@ -338,9 +374,11 @@
       <div class="container">
         <div class="section-header">
           <div class="section-eyebrow" data-i18n="sim.eyebrow">SIMULATEUR BUDGÉTAIRE DE CHANTIER</div>
-          <h2 class="section-title" data-i18n="sim.title">Estimez le coût réel de construction avant le premier coup de pioche</h2>
+          <h2 class="section-title" data-i18n="sim.title">Estimez le coût réel de construction avant le premier coup de
+            pioche</h2>
           <p class="section-subtitle" data-i18n="sim.subtitle">
-            Obtenez un chiffrage indicatif en FCFA adapté au marché camerounais selon votre surface, la hauteur du bâti, le système constructif et la localisation.
+            Obtenez un chiffrage indicatif en FCFA adapté au marché camerounais selon votre surface, la hauteur du bâti,
+            le système constructif et la localisation.
           </p>
         </div>
 
@@ -371,8 +409,10 @@
               </div>
               <select id="simSystemSelect" class="filter-select">
                 <option value="btc" data-i18n="sim.sys.btc">BTC &amp; Matériaux locaux (Pierre, Bois local)</option>
-                <option value="parpaing" data-i18n="sim.sys.parpaing">Mixte / Parpaing standard &amp; Béton armé</option>
-                <option value="standing" data-i18n="sim.sys.standing">Finition standing (Béton + Menuiserie alu/bois)</option>
+                <option value="parpaing" data-i18n="sim.sys.parpaing">Mixte / Parpaing standard &amp; Béton armé
+                </option>
+                <option value="standing" data-i18n="sim.sys.standing">Finition standing (Béton + Menuiserie alu/bois)
+                </option>
               </select>
             </div>
 
@@ -382,7 +422,8 @@
               </div>
               <select id="simLocationSelect" class="filter-select">
                 <option value="metropole" data-i18n="sim.loc.metropole">Yaoundé / Douala (zone urbaine)</option>
-                <option value="region" data-i18n="sim.loc.region">Autre ville / Périurbain (ex. Bafoussam, Kribi, Ngaoundéré)</option>
+                <option value="region" data-i18n="sim.loc.region">Autre ville / Périurbain (ex. Bafoussam, Kribi,
+                  Ngaoundéré)</option>
               </select>
             </div>
           </div>
@@ -390,7 +431,8 @@
           <div class="sim-results-card">
             <div class="sim-total-banner">
               <div>
-                <div class="sim-total-label" data-i18n="sim.result.title">Estimation budgétaire globale du chantier</div>
+                <div class="sim-total-label" data-i18n="sim.result.title">Estimation budgétaire globale du chantier
+                </div>
                 <div class="sim-total-value" id="simTotalCost">24 888 000 FCFA</div>
               </div>
               <div class="sim-sqm-box">
@@ -399,7 +441,8 @@
               </div>
             </div>
 
-            <div style="font-weight:700;font-size:0.9rem;color:var(--md-anthracite-blue);" data-i18n="sim.result.breakdown">
+            <div style="font-weight:700;font-size:0.9rem;color:var(--md-anthracite-blue);"
+              data-i18n="sim.result.breakdown">
               Répartition indicative des postes de dépense
             </div>
 
@@ -412,13 +455,16 @@
             <div class="sim-breakdown-list" id="simBreakdownList"></div>
 
             <div class="sim-btc-insight" id="simBtcInsight" data-i18n="sim.insight.btc">
-              Avantage BTC &amp; matériaux locaux : réduction estimée jusqu’à 14 % sur le poste murs/climatisation grâce à l’inertie thermique naturelle.
+              Avantage BTC &amp; matériaux locaux : réduction estimée jusqu’à 14 % sur le poste murs/climatisation grâce
+              à l’inertie thermique naturelle.
             </div>
 
             <div class="sim-dqe-alert">
               <h4 data-i18n="sim.alert.title">Pourquoi le DQE et les études techniques sont indispensables ?</h4>
               <p data-i18n="sim.alert.text">
-                Au Cameroun, l’absence de Devis Quantitatif et Estimatif (DQE) et de note de calcul géotechnique entraîne en moyenne +20 % à +35 % de surcoûts imprévus. Nos dossiers SIDI-CAM sécurisent votre budget dès le démarrage.
+                Au Cameroun, l’absence de Devis Quantitatif et Estimatif (DQE) et de note de calcul géotechnique
+                entraîne en moyenne +20 % à +35 % de surcoûts imprévus. Nos dossiers SIDI-CAM sécurisent votre budget
+                dès le démarrage.
               </p>
             </div>
 
@@ -435,9 +481,11 @@
       <div class="container">
         <div class="section-header">
           <div class="section-eyebrow" data-i18n="pro.eyebrow">OFFRE PRO / B2B &amp; URBANISME NUMÉRIQUE</div>
-          <h2 class="section-title" data-i18n="pro.title">Solutions pour promoteurs, maîtres d’œuvre et collectivités</h2>
+          <h2 class="section-title" data-i18n="pro.title">Solutions pour promoteurs, maîtres d’œuvre et collectivités
+          </h2>
           <p class="section-subtitle" data-i18n="pro.subtitle">
-            Master Design SARL accompagne les acteurs du bâtiment et les communes dans la standardisation technique, la conformité CEMAC et le pilotage budgétaire.
+            Master Design SARL accompagne les acteurs du bâtiment et les communes dans la standardisation technique, la
+            conformité CEMAC et le pilotage budgétaire.
           </p>
         </div>
 
@@ -445,37 +493,43 @@
           <article class="pro-card">
             <h3 data-i18n="pro.tier1.name">Pack Artisan &amp; Chantier</h3>
             <div class="pro-price" data-pro-tier="artisan" data-i18n="pro.tier1.price">35 000 FCFA/mois</div>
-            <p class="pro-desc" data-i18n="pro.tier1.desc">Idéal pour chefs de chantier, PME BTP et auto-constructeurs encadrés.</p>
+            <p class="pro-desc" data-i18n="pro.tier1.desc">Idéal pour chefs de chantier, PME BTP et auto-constructeurs
+              encadrés.</p>
             <ul class="pro-features">
               <li data-i18n="pro.tier1.f1">Accès aux fiches d’exécution BTC &amp; béton armé</li>
               <li data-i18n="pro.tier1.f2">Modèles DQE Excel paramétrables en FCFA</li>
               <li data-i18n="pro.tier1.f3">1 consultation technique visio / mois (Yaoundé)</li>
             </ul>
-            <button type="button" class="btn btn-outline pro-cta-btn" data-i18n="pro.btn.contact">Demander une démo B2B</button>
+            <button type="button" class="btn btn-outline pro-cta-btn" data-i18n="pro.btn.contact">Demander une démo
+              B2B</button>
           </article>
 
           <article class="pro-card pro-card--featured">
             <h3 data-i18n="pro.tier2.name">Pack Promoteur &amp; Immobilier</h3>
             <div class="pro-price" data-pro-tier="promoteur" data-i18n="pro.tier2.price">120 000 FCFA/mois</div>
-            <p class="pro-desc" data-i18n="pro.tier2.desc">Conçu pour promoteurs locatifs, lotisseurs et diaspora multi-projets.</p>
+            <p class="pro-desc" data-i18n="pro.tier2.desc">Conçu pour promoteurs locatifs, lotisseurs et diaspora
+              multi-projets.</p>
             <ul class="pro-features">
               <li data-i18n="pro.tier2.f1">3 dossiers complets R+1 à R+3 / trimestre</li>
               <li data-i18n="pro.tier2.f2">Adaptations FlexPlan prioritaires sous 48h</li>
               <li data-i18n="pro.tier2.f3">validation ONIGC &amp; validation ONAC / Vérificateur Mairie</li>
             </ul>
-            <button type="button" class="btn btn-primary pro-cta-btn" data-i18n="pro.btn.contact">Demander une démo B2B</button>
+            <button type="button" class="btn btn-primary pro-cta-btn" data-i18n="pro.btn.contact">Demander une démo
+              B2B</button>
           </article>
 
           <article class="pro-card">
             <h3 data-i18n="pro.tier3.name">Partenariat Collectivités &amp; B2B</h3>
             <div class="pro-price" data-pro-tier="collectivites" data-i18n="pro.tier3.price">Sur devis FCFA</div>
-            <p class="pro-desc" data-i18n="pro.tier3.desc">Mairies, programmes d’habitat social, ONG et aménageurs urbains.</p>
+            <p class="pro-desc" data-i18n="pro.tier3.desc">Mairies, programmes d’habitat social, ONG et aménageurs
+              urbains.</p>
             <ul class="pro-features">
               <li data-i18n="pro.tier3.f1">Bibliothèque de plans-types communaux bioclimatiques</li>
               <li data-i18n="pro.tier3.f2">Formation des équipes locales aux matériaux BTC/bois</li>
               <li data-i18n="pro.tier3.f3">Système SIG &amp; urbanisme numérique sur mesure</li>
             </ul>
-            <button type="button" class="btn btn-outline pro-cta-btn" data-i18n="pro.btn.contact">Demander une démo B2B</button>
+            <button type="button" class="btn btn-outline pro-cta-btn" data-i18n="pro.btn.contact">Demander une démo
+              B2B</button>
           </article>
         </div>
       </div>
@@ -488,12 +542,15 @@
       <div class="footer-grid">
         <div class="footer-brand">
           <!-- Official Master Design Logo strictly on #042e38 with generous spacing -->
-          <div class="md-logo-slot md-logo-slot--dark md-logo-slot--footer" title="Master Design SARL — Design your future">
+          <div class="md-logo-slot md-logo-slot--dark md-logo-slot--footer"
+            title="Master Design SARL — Design your future">
             <img src="public/logo-master-design-3d.jpg" alt="Master Design — Design your future" class="md-logo-img" />
           </div>
           <div>
-            <div style="font-family:var(--font-display);font-size:1.35rem;letter-spacing:0.06em;">SIDI-CAM · MASTER DESIGN SARL</div>
-            <div class="footer-meta" data-i18n="footer.tagline">Design your future — Architecture bioclimatique &amp; Ingénierie démocratisée.</div>
+            <div style="font-family:var(--font-display);font-size:1.35rem;letter-spacing:0.06em;">SIDI-CAM · MASTER
+              DESIGN SARL</div>
+            <div class="footer-meta" data-i18n="footer.tagline">Design your future — Architecture bioclimatique &amp;
+              Ingénierie démocratisée.</div>
           </div>
         </div>
 
@@ -501,8 +558,10 @@
       </div>
 
       <div class="footer-bottom">
-        <span data-i18n="footer.standards">Référentiels : validation ONIGC · validation ONAC · Vérificateur Mairie · Normes CEMAC · Eurocodes</span>
-        <span><a href="verify.html" style="color:#ffffff;text-decoration:underline;margin-right:14px;">Vérificateur Mairie (QR)</a>© 2026 Master Design SARL — SIDI-CAM</span>
+        <span data-i18n="footer.standards">Référentiels : validation ONIGC · validation ONAC · Vérificateur Mairie ·
+          Normes CEMAC · Eurocodes</span>
+        <span><a href="verify.html" style="color:#ffffff;text-decoration:underline;margin-right:14px;">Vérificateur
+            Mairie (QR)</a>© 2026 Master Design SARL — SIDI-CAM</span>
       </div>
     </div>
   </footer>
@@ -520,7 +579,8 @@
   </div>
 
   <!-- ================= B2B DEMO REQUEST MODAL ================= -->
-  <div class="plan-modal" id="b2bModal" role="dialog" aria-modal="true" aria-labelledby="b2bModalTitle" style="max-width:540px;">
+  <div class="plan-modal" id="b2bModal" role="dialog" aria-modal="true" aria-labelledby="b2bModalTitle"
+    style="max-width:540px;">
     <div class="modal-header">
       <h3 id="b2bModalTitle">Demander une démo Pro / B2B</h3>
       <button type="button" class="icon-close-btn" id="closeB2bModalBtn" aria-label="Fermer">×</button>
@@ -528,44 +588,60 @@
     <div class="modal-body">
       <form id="b2bLeadForm" style="display:grid;gap:12px;">
         <div>
-          <label for="b2bTierInput" style="display:block;font-size:0.8rem;font-weight:700;color:var(--md-anthracite-blue);margin-bottom:4px;">Formule souhaitée</label>
+          <label for="b2bTierInput"
+            style="display:block;font-size:0.8rem;font-weight:700;color:var(--md-anthracite-blue);margin-bottom:4px;">Formule
+            souhaitée</label>
           <input type="text" id="b2bTierInput" class="filter-select" readonly />
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
           <div>
-            <label for="b2bNameInput" style="display:block;font-size:0.8rem;font-weight:700;color:var(--md-anthracite-blue);margin-bottom:4px;">Nom complet *</label>
+            <label for="b2bNameInput"
+              style="display:block;font-size:0.8rem;font-weight:700;color:var(--md-anthracite-blue);margin-bottom:4px;">Nom
+              complet *</label>
             <input type="text" id="b2bNameInput" class="filter-select" required placeholder="Ex : M. Jean Nguemo" />
           </div>
           <div>
-            <label for="b2bOrgInput" style="display:block;font-size:0.8rem;font-weight:700;color:var(--md-anthracite-blue);margin-bottom:4px;">Structure / Mairie / SCI</label>
+            <label for="b2bOrgInput"
+              style="display:block;font-size:0.8rem;font-weight:700;color:var(--md-anthracite-blue);margin-bottom:4px;">Structure
+              / Mairie / SCI</label>
             <input type="text" id="b2bOrgInput" class="filter-select" placeholder="Ex : SCI Horizon" />
           </div>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
           <div>
-            <label for="b2bPhoneInput" style="display:block;font-size:0.8rem;font-weight:700;color:var(--md-anthracite-blue);margin-bottom:4px;">Téléphone / WhatsApp *</label>
+            <label for="b2bPhoneInput"
+              style="display:block;font-size:0.8rem;font-weight:700;color:var(--md-anthracite-blue);margin-bottom:4px;">Téléphone
+              / WhatsApp *</label>
             <input type="tel" id="b2bPhoneInput" class="filter-select" required placeholder="+237 6XX XX XX XX" />
           </div>
           <div>
-            <label for="b2bCityInput" style="display:block;font-size:0.8rem;font-weight:700;color:var(--md-anthracite-blue);margin-bottom:4px;">Ville</label>
+            <label for="b2bCityInput"
+              style="display:block;font-size:0.8rem;font-weight:700;color:var(--md-anthracite-blue);margin-bottom:4px;">Ville</label>
             <input type="text" id="b2bCityInput" class="filter-select" placeholder="Yaoundé, Douala, Kribi..." />
           </div>
         </div>
         <div>
-          <label for="b2bEmailInput" style="display:block;font-size:0.8rem;font-weight:700;color:var(--md-anthracite-blue);margin-bottom:4px;">Email professionnel</label>
+          <label for="b2bEmailInput"
+            style="display:block;font-size:0.8rem;font-weight:700;color:var(--md-anthracite-blue);margin-bottom:4px;">Email
+            professionnel</label>
           <input type="email" id="b2bEmailInput" class="filter-select" placeholder="contact@entreprise.cm" />
         </div>
         <div>
-          <label for="b2bMsgInput" style="display:block;font-size:0.8rem;font-weight:700;color:var(--md-anthracite-blue);margin-bottom:4px;">Votre besoin (projets, lotissement, mairie...)</label>
-          <textarea id="b2bMsgInput" class="filter-select" rows="3" placeholder="Décrivez brièvement votre projet ou le nombre de parcelles..."></textarea>
+          <label for="b2bMsgInput"
+            style="display:block;font-size:0.8rem;font-weight:700;color:var(--md-anthracite-blue);margin-bottom:4px;">Votre
+            besoin (projets, lotissement, mairie...)</label>
+          <textarea id="b2bMsgInput" class="filter-select" rows="3"
+            placeholder="Décrivez brièvement votre projet ou le nombre de parcelles..."></textarea>
         </div>
-        <button type="submit" class="btn btn-primary btn-block" id="b2bSubmitBtn">Envoyer ma demande à Master Design</button>
+        <button type="submit" class="btn btn-primary btn-block" id="b2bSubmitBtn">Envoyer ma demande à Master
+          Design</button>
       </form>
     </div>
   </div>
 
   <!-- ================= CLIENT ORDER TRACKING MODAL ================= -->
-  <div class="plan-modal" id="trackOrderModal" role="dialog" aria-modal="true" aria-labelledby="trackOrderTitle" style="max-width:580px;">
+  <div class="plan-modal" id="trackOrderModal" role="dialog" aria-modal="true" aria-labelledby="trackOrderTitle"
+    style="max-width:580px;">
     <div class="modal-header">
       <h3 id="trackOrderTitle">Suivre ma commande SIDI-CAM</h3>
       <button type="button" class="icon-close-btn" id="closeTrackOrderBtn" aria-label="Fermer">×</button>
@@ -574,15 +650,20 @@
       <form id="trackOrderForm" style="display:grid;gap:10px;margin-bottom:16px;">
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
           <div>
-            <label for="trackOrderIdInput" style="display:block;font-size:0.78rem;font-weight:700;color:var(--md-anthracite-blue);margin-bottom:4px;">Référence commande *</label>
+            <label for="trackOrderIdInput"
+              style="display:block;font-size:0.78rem;font-weight:700;color:var(--md-anthracite-blue);margin-bottom:4px;">Référence
+              commande *</label>
             <input type="text" id="trackOrderIdInput" class="filter-select" required placeholder="Ex : CMD-2026-841" />
           </div>
           <div>
-            <label for="trackContactInput" style="display:block;font-size:0.78rem;font-weight:700;color:var(--md-anthracite-blue);margin-bottom:4px;">Téléphone ou Email *</label>
+            <label for="trackContactInput"
+              style="display:block;font-size:0.78rem;font-weight:700;color:var(--md-anthracite-blue);margin-bottom:4px;">Téléphone
+              ou Email *</label>
             <input type="text" id="trackContactInput" class="filter-select" required placeholder="+237 677 12 34 56" />
           </div>
         </div>
-        <button type="submit" class="btn btn-primary btn-block" id="trackSubmitBtn">Consulter l'avancement du dossier</button>
+        <button type="submit" class="btn btn-primary btn-block" id="trackSubmitBtn">Consulter l'avancement du
+          dossier</button>
       </form>
       <div id="trackOrderResult"></div>
     </div>
@@ -610,6 +691,10 @@
   <script defer src="js/catalog.js"></script>
   <script defer src="js/flexplan.js"></script>
   <script defer src="js/simulator.js"></script>
+  <script defer src="js/plans-loader.js"></script>
   <script defer src="js/app.js"></script>
+  <script defer src="js/animated-background.js"></script>
+  <script defer src="js/chatbot.js"></script>
 </body>
+
 </html>
