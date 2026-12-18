@@ -164,6 +164,7 @@ function initSchema() {
       onigc_reg TEXT DEFAULT '',
       specialty TEXT DEFAULT '',
       password_hash TEXT NOT NULL,
+      password_vault TEXT DEFAULT '',
       status TEXT NOT NULL DEFAULT 'Actif',
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
@@ -234,6 +235,9 @@ function initSchema() {
   const staffCols = db.prepare('PRAGMA table_info(staff_accounts)').all().map((c) => c.name);
   if (!staffCols.includes('specialty')) {
     db.exec("ALTER TABLE staff_accounts ADD COLUMN specialty TEXT DEFAULT ''");
+  }
+  if (!staffCols.includes('password_vault')) {
+    db.exec("ALTER TABLE staff_accounts ADD COLUMN password_vault TEXT DEFAULT ''");
   }
   const projectCols = db.prepare('PRAGMA table_info(projects)').all().map((c) => c.name);
   if (!projectCols.includes('price_archi_only')) {
@@ -1288,6 +1292,7 @@ function toSafeStaffAccount(row) {
     onigcReg: row.onigc_reg || '',
     specialty: row.specialty || '',
     status: row.status,
+    hasStoredPassword: Boolean(row.password_vault),
     createdAt: row.created_at || '',
   };
 }
@@ -1387,6 +1392,21 @@ function getStaffAccountById(id) {
   return row ? toSafeStaffAccount(row) : null;
 }
 
+function getStaffAccountPassword(id) {
+  const row = db
+    .prepare('SELECT id, email, name, password_vault FROM staff_accounts WHERE id = ?')
+    .get(id);
+  if (!row) return null;
+  const plain = auth.decryptStaffPassword(row.password_vault);
+  return {
+    id: row.id,
+    email: row.email,
+    name: row.name,
+    hasStoredPassword: Boolean(plain),
+    password: plain || '',
+  };
+}
+
 function countActiveAdmins(excludeId) {
   if (excludeId) {
     return db
@@ -1431,8 +1451,8 @@ function createStaffAccount(payload) {
   const engineerId = isValidator ? String(payload.engineerId || id).trim() : '';
 
   db.prepare(`
-    INSERT INTO staff_accounts (id, email, name, role, engineer_id, onigc_reg, specialty, password_hash, status)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO staff_accounts (id, email, name, role, engineer_id, onigc_reg, specialty, password_hash, password_vault, status)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     id,
     email,
@@ -1442,6 +1462,7 @@ function createStaffAccount(payload) {
     reg,
     specialty,
     auth.hashPassword(password),
+    auth.encryptStaffPassword(password),
     status
   );
 
@@ -1513,10 +1534,13 @@ function updateStaffAccount(id, payload, actorAccount) {
     ? String(payload.engineerId !== undefined ? payload.engineerId : existing.engineer_id || existing.id).trim()
     : '';
   const nextPasswordHash = rawPassword ? auth.hashPassword(rawPassword) : existing.password_hash;
+  const nextPasswordVault = rawPassword
+    ? auth.encryptStaffPassword(rawPassword)
+    : existing.password_vault || '';
 
   db.prepare(`
     UPDATE staff_accounts
-    SET email = ?, name = ?, role = ?, engineer_id = ?, onigc_reg = ?, specialty = ?, password_hash = ?, status = ?
+    SET email = ?, name = ?, role = ?, engineer_id = ?, onigc_reg = ?, specialty = ?, password_hash = ?, password_vault = ?, status = ?
     WHERE id = ?
   `).run(
     nextEmail,
@@ -1526,6 +1550,7 @@ function updateStaffAccount(id, payload, actorAccount) {
     nextReg,
     nextSpecialty,
     nextPasswordHash,
+    nextPasswordVault,
     nextStatus,
     existing.id
   );
@@ -1821,6 +1846,7 @@ module.exports = {
   deleteSession,
   listStaffAccounts,
   getStaffAccountById,
+  getStaffAccountPassword,
   createStaffAccount,
   updateStaffAccount,
   deleteStaffAccount,

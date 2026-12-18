@@ -11,6 +11,7 @@
   function LoginView({ onLoginSuccess, allowDemoLogin }) {
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
+    const [showPassword, setShowPassword] = useState(false);
     const [error, setError] = useState('');
     const [submitting, setSubmitting] = useState(false);
 
@@ -86,14 +87,25 @@
               <label className="block text-xs font-bold uppercase tracking-wide text-[#042e38] mb-1.5">
                 Mot de passe
               </label>
-              <input
-                type="password"
-                required
-                value=${password}
-                onInput=${(e) => setPassword(e.target.value)}
-                placeholder="••••••••••••"
-                className="w-full px-3.5 py-2.5 rounded border border-[#042e38]/25 text-sm focus:outline-none focus:border-[#3d879b]"
-              />
+              <div className="flex gap-2">
+                <input
+                  type=${showPassword ? 'text' : 'password'}
+                  required
+                  value=${password}
+                  onInput=${(e) => setPassword(e.target.value)}
+                  placeholder="••••••••••••"
+                  className="flex-1 px-3.5 py-2.5 rounded border border-[#042e38]/25 text-sm focus:outline-none focus:border-[#3d879b]"
+                />
+                <button
+                  type="button"
+                  onClick=${() => setShowPassword((v) => !v)}
+                  aria-pressed=${showPassword}
+                  aria-label=${showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                  className="px-3.5 py-2.5 rounded border border-[#042e38]/25 bg-[#f4f6f8] text-xs font-semibold text-[#042e38] hover:border-[#3d879b] transition shrink-0"
+                >
+                  ${showPassword ? 'Masquer' : 'Afficher'}
+                </button>
+              </div>
             </div>
 
             <button

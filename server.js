@@ -978,6 +978,18 @@ async function handleApi(req, res, urlObj) {
       }, null, req);
     }
 
+    if (method === 'GET' && pathname.startsWith('/api/staff-accounts/') && pathname.endsWith('/password')) {
+      if (!requireStaff(req, res, ['admin'])) return;
+      const id = decodeURIComponent(
+        pathname.slice('/api/staff-accounts/'.length, pathname.length - '/password'.length)
+      );
+      const info = store.getStaffAccountPassword(id);
+      if (!info) {
+        return sendJson(res, 404, { error: 'Compte utilisateur introuvable.' }, null, req);
+      }
+      return sendJson(res, 200, info, null, req);
+    }
+
     if (pathname.startsWith('/api/staff-accounts/')) {
       const id = decodeURIComponent(pathname.slice('/api/staff-accounts/'.length));
       if (method === 'PUT' || method === 'PATCH') {

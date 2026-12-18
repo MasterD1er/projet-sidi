@@ -72,9 +72,44 @@ function verifyDeliverableSignature(filename, orderId, expStr, sigHex) {
   return crypto.timingSafeEqual(a, b);
 }
 
+function getVaultKey() {
+  return crypto.createHash('sha256').update(String(SIGNING_SECRET)).digest();
+}
+
+function encryptStaffPassword(plainPassword) {
+  if (!plainPassword) return '';
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', getVaultKey(), iv);
+  const encrypted = Buffer.concat([cipher.update(String(plainPassword), 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `v1$${iv.toString('hex')}$${tag.toString('hex')}$${encrypted.toString('hex')}`;
+}
+
+function decryptStaffPassword(vaultValue) {
+  if (!vaultValue || typeof vaultValue !== 'string' || !vaultValue.startsWith('v1$')) {
+    return null;
+  }
+  const parts = vaultValue.split('$');
+  if (parts.length !== 4) return null;
+  try {
+    const [, ivHex, tagHex, dataHex] = parts;
+    const decipher = crypto.createDecipheriv('aes-256-gcm', getVaultKey(), Buffer.from(ivHex, 'hex'));
+    decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
+    const decrypted = Buffer.concat([
+      decipher.update(Buffer.from(dataHex, 'hex')),
+      decipher.final(),
+    ]);
+    return decrypted.toString('utf8');
+  } catch (_) {
+    return null;
+  }
+}
+
 module.exports = {
   hashPassword,
   verifyPassword,
+  encryptStaffPassword,
+  decryptStaffPassword,
   generateSessionToken,
   parseCookies,
   signDeliverableUrl,

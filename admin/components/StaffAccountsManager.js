@@ -105,6 +105,16 @@
     const [lastCredentials, setLastCredentials] = useState(null);
     const [copiedCreds, setCopiedCreds] = useState(false);
 
+    // Current stored password viewer (read-only, admin only)
+    const [currentPwd, setCurrentPwd] = useState({
+      loading: false,
+      available: false,
+      value: '',
+      revealed: false,
+      copied: false,
+      error: '',
+    });
+
     function openCreateModal(defaultRole) {
       const targetRole = defaultRole && STAFF_ROLES.some((r) => r.id === defaultRole)
         ? defaultRole
@@ -144,19 +154,74 @@
       setModal({ mode: 'edit', account: acc });
     }
 
-    function openPasswordModal(acc) {
+    async function openPasswordModal(acc) {
       setForm({
         role: acc.role,
         name: acc.name || '',
         email: acc.email || '',
         onigcReg: acc.onigcReg || '',
         specialty: acc.specialty || '',
-        password: generateStrongPassword(acc.role),
+        password: '',
         status: acc.status || 'Actif',
       });
-      setShowPassword(true);
+      setShowPassword(false);
       setFormError('');
+      setCurrentPwd({
+        loading: true,
+        available: false,
+        value: '',
+        revealed: false,
+        copied: false,
+        error: '',
+      });
       setModal({ mode: 'password', account: acc });
+
+      try {
+        const res = await fetch(`/api/staff-accounts/${encodeURIComponent(acc.id)}/password`, {
+          cache: 'no-store',
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || 'Impossible de récupérer le mot de passe.');
+        }
+        setCurrentPwd({
+          loading: false,
+          available: Boolean(data.hasStoredPassword && data.password),
+          value: data.password || '',
+          revealed: false,
+          copied: false,
+          error: '',
+        });
+      } catch (err) {
+        setCurrentPwd({
+          loading: false,
+          available: false,
+          value: '',
+          revealed: false,
+          copied: false,
+          error: err.message || 'Lecture impossible.',
+        });
+      }
+    }
+
+    async function handleCopyCurrentPassword() {
+      if (!currentPwd.value) return;
+      try {
+        if (global.navigator && global.navigator.clipboard) {
+          await global.navigator.clipboard.writeText(currentPwd.value);
+          setCurrentPwd((prev) => Object.assign({}, prev, { copied: true }));
+          return;
+        }
+      } catch (_) {}
+      const ta = document.createElement('textarea');
+      ta.value = currentPwd.value;
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        setCurrentPwd((prev) => Object.assign({}, prev, { copied: true }));
+      } catch (_) {}
+      document.body.removeChild(ta);
     }
 
     useEffect(() => {
@@ -579,7 +644,7 @@
                               type="button"
                               onClick=${() => openPasswordModal(acc)}
                               className="px-2.5 py-1 rounded bg-[#f4f6f8] border border-[#042e38]/15 text-[#333334] text-xs font-semibold hover:border-[#3d879b] hover:text-[#042e38]"
-                              title="Réinitialiser le mot de passe"
+                              title="Afficher ou modifier le mot de passe"
                             >
                               Mot de passe
                             </button>
@@ -621,7 +686,7 @@
                     ${modal.mode === 'create'
                       ? 'Créer un compte utilisateur / validateur'
                       : modal.mode === 'password'
-                      ? `Réinitialiser le mot de passe`
+                      ? `Mot de passe du compte`
                       : `Modifier le compte — ${modal.account.name}`}
                   </h2>
                 </div>
@@ -648,6 +713,53 @@
                         <div className="text-[#6e695e]">
                           ${modal.account.email} · ${getStaffRoleMeta(modal.account.role).label}
                         </div>
+                      </div>
+
+                      <div className="p-4 rounded-lg bg-[#042e38]/5 border border-[#042e38]/15 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold uppercase tracking-wide text-[#042e38]">
+                            Mot de passe actuel (consultation sans modification)
+                          </span>
+                        </div>
+                        ${currentPwd.loading
+                          ? html`<div className="text-xs text-[#6e695e]">Chargement depuis le coffre-fort...</div>`
+                          : currentPwd.error
+                          ? html`<div className="text-xs text-[#042e38] font-semibold">${currentPwd.error}</div>`
+                          : currentPwd.available
+                          ? html`
+                              <div className="flex flex-wrap items-center gap-2">
+                                <input
+                                  type=${currentPwd.revealed ? 'text' : 'password'}
+                                  readOnly
+                                  value=${currentPwd.value}
+                                  aria-label="Mot de passe actuel"
+                                  className="flex-1 min-w-[180px] px-3 py-2 rounded border border-[#042e38]/20 bg-white text-sm font-mono text-[#042e38]"
+                                />
+                                <button
+                                  type="button"
+                                  onClick=${() =>
+                                    setCurrentPwd((prev) =>
+                                      Object.assign({}, prev, { revealed: !prev.revealed })
+                                    )
+                                  }
+                                  className="px-3 py-2 rounded border border-[#042e38]/25 bg-white text-xs font-semibold text-[#042e38] hover:border-[#3d879b]"
+                                >
+                                  ${currentPwd.revealed ? 'Masquer' : 'Afficher'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick=${handleCopyCurrentPassword}
+                                  className="px-3 py-2 rounded bg-[#3d879b] text-white text-xs font-semibold hover:bg-[#042e38] transition"
+                                >
+                                  ${currentPwd.copied ? '✓ Copié' : 'Copier'}
+                                </button>
+                              </div>
+                            `
+                          : html`
+                              <div className="text-xs text-[#6e695e] leading-relaxed">
+                                Ce compte a été créé avant l’activation du coffre-fort sécurisé (mot de passe uniquement haché en <code>scrypt</code>). Définissez un nouveau mot de passe ci-dessous une seule fois pour pouvoir l’afficher et le copier à tout moment par la suite.
+                              </div>
+                            `}
                       </div>
                     `
                   : html`
@@ -763,7 +875,7 @@
                       ${modal.mode === 'create'
                         ? 'Mot de passe initial (min. 8 caractères) *'
                         : modal.mode === 'password'
-                        ? 'Nouveau mot de passe (min. 8 caractères) *'
+                        ? 'Modifier le mot de passe (optionnel, min. 8 caractères)'
                         : 'Nouveau mot de passe (optionnel)'}
                     </label>
                     <button
@@ -780,13 +892,13 @@
                   <div className="flex gap-2">
                     <input
                       type=${showPassword ? 'text' : 'password'}
-                      required=${modal.mode === 'create' || modal.mode === 'password'}
-                      minLength=${modal.mode === 'edit' && !form.password ? undefined : 8}
+                      required=${modal.mode === 'create'}
+                      minLength=${modal.mode !== 'create' && !form.password ? undefined : 8}
                       value=${form.password}
                       onInput=${(e) => updateField('password', e.target.value)}
-                      placeholder=${modal.mode === 'edit'
-                        ? 'Laisser vide pour conserver le mot de passe actuel'
-                        : 'Minimum 8 caractères'}
+                      placeholder=${modal.mode === 'create'
+                        ? 'Minimum 8 caractères'
+                        : 'Laisser vide pour conserver le mot de passe actuel'}
                       className="flex-1 px-3 py-2 rounded border border-[#042e38]/25 text-sm font-mono focus:outline-none focus:border-[#3d879b]"
                     />
                     <button
@@ -835,11 +947,11 @@
                     onClick=${() => setModal(null)}
                     className="px-4 py-2 rounded border border-[#042e38]/25 bg-white text-[#042e38] text-xs sm:text-sm font-semibold hover:border-[#042e38]"
                   >
-                    Annuler
+                    ${modal.mode === 'password' ? 'Fermer' : 'Annuler'}
                   </button>
                   <button
                     type="submit"
-                    disabled=${submitting}
+                    disabled=${submitting || (modal.mode === 'password' && !form.password.trim())}
                     className="px-4 py-2 rounded bg-[#3d879b] text-white text-xs sm:text-sm font-semibold hover:bg-[#042e38] transition disabled:opacity-60"
                   >
                     ${submitting
