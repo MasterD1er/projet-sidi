@@ -1753,8 +1753,30 @@ function seedIfEmpty() {
   }
 }
 
+function applyAdminPasswordOverride() {
+  const newPass = process.env.SIDICAM_ADMIN_RESET_PASSWORD;
+  if (!newPass) return;
+  if (newPass.length < 10) {
+    console.warn('[staff] SIDICAM_ADMIN_RESET_PASSWORD ignoré : minimum 10 caractères.');
+    return;
+  }
+  const email = (process.env.SIDICAM_ADMIN_RESET_EMAIL || 'admin@masterdesign.cm').trim().toLowerCase();
+  const row = db
+    .prepare('SELECT id, password_hash FROM staff_accounts WHERE lower(email) = ?')
+    .get(email);
+  if (!row) {
+    console.warn(`[staff] Réinitialisation ignorée : compte introuvable (${email}).`);
+    return;
+  }
+  if (auth.verifyPassword(newPass, row.password_hash)) return; // déjà appliqué
+  db.prepare('UPDATE staff_accounts SET password_hash = ? WHERE id = ?').run(auth.hashPassword(newPass), row.id);
+  db.prepare('DELETE FROM sessions WHERE account_id = ?').run(row.id);
+  console.log(`[staff] Mot de passe mis à jour pour ${email}. Supprimez SIDICAM_ADMIN_RESET_PASSWORD.`);
+}
+
 initSchema();
 seedIfEmpty();
+applyAdminPasswordOverride();
 
 module.exports = {
   DB_PATH,
