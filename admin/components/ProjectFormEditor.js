@@ -223,8 +223,11 @@
     const [badgeInput, setBadgeInput] = useState('');
     const [showQrPreview, setShowQrPreview] = useState(false);
     const [uploadStatus, setUploadStatus] = useState('');
+    const [aiModalOpen, setAiModalOpen] = useState(false);
+    const [aiPrefillNotice, setAiPrefillNotice] = useState('');
 
     const QrCodeSvg = global.SIDICAM_ADMIN.QrCodeSvg;
+    const AiPrefillModal = global.SIDICAM_ADMIN.AiPrefillModal;
     const validatorList = Array.isArray(validators) && validators.length > 0 ? validators : ENGINEERS_ONIGC;
     const role = (currentUser && currentUser.role) || 'admin';
     const canToggleOnigc = role === 'admin' || role === 'engineer';
@@ -295,6 +298,91 @@
       setBadgeInput('');
     }
 
+    function handleApplyAiPrefill({ proposed, media }) {
+      setForm((prev) => {
+        const next = Object.assign({}, prev, {
+          name: proposed.name || prev.name,
+          typology: proposed.typology || prev.typology,
+          style: proposed.style || prev.style,
+          badges: Array.isArray(proposed.badges) ? [...proposed.badges] : prev.badges,
+          surfaceHabitable: Number(proposed.surfaceHabitable) || prev.surfaceHabitable,
+          surfaceAnnexe: Number(proposed.surfaceAnnexe) >= 0 ? Number(proposed.surfaceAnnexe) : prev.surfaceAnnexe,
+          roofType: proposed.roofType || prev.roofType,
+          length: Number(proposed.length) || prev.length,
+          width: Number(proposed.width) || prev.width,
+          plotMinLength: Number(proposed.plotMinLength) || prev.plotMinLength,
+          plotMinWidth: Number(proposed.plotMinWidth) || prev.plotMinWidth,
+          bedrooms: Number(proposed.bedrooms) >= 0 ? Number(proposed.bedrooms) : prev.bedrooms,
+          suites: Number(proposed.suites) >= 0 ? Number(proposed.suites) : prev.suites,
+          bathrooms: Number(proposed.bathrooms) >= 0 ? Number(proposed.bathrooms) : prev.bathrooms,
+          parking: Number(proposed.parking) >= 0 ? Number(proposed.parking) : prev.parking,
+          constructiveSystem: proposed.constructiveSystem || prev.constructiveSystem,
+          foundationType: proposed.foundationType || prev.foundationType,
+          bioclimaticOptions: Array.isArray(proposed.bioclimaticOptions)
+            ? [...proposed.bioclimaticOptions]
+            : prev.bioclimaticOptions,
+        });
+
+        // Transfer media to Tab 4 without duplicates and without locking
+        const isDefaultImg = !prev.mainImage || prev.mainImage === 'assets/plans/plan-mfoundi-btc.jpg';
+        const normKey = (u) => cleanFileLabel(u).trim().toLowerCase();
+
+        const seenUrls = new Set();
+        const seenNames = new Set();
+        const register = (u) => {
+          if (!u) return;
+          seenUrls.add(u);
+          seenNames.add(normKey(u));
+        };
+
+        if (!isDefaultImg && prev.mainImage) register(prev.mainImage);
+        (prev.gallery3d || []).forEach(register);
+        (prev.blueprintFiles || []).forEach(register);
+
+        const isDup = (u) => !u || seenUrls.has(u) || seenNames.has(normKey(u));
+
+        const nextGallery = [...(prev.gallery3d || [])];
+        const nextBlueprints = [...(prev.blueprintFiles || [])];
+
+        if (media && media.mainImage) {
+          if (isDefaultImg && !isDup(media.mainImage)) {
+            next.mainImage = media.mainImage;
+            register(media.mainImage);
+          } else if (!isDup(media.mainImage)) {
+            nextGallery.push(media.mainImage);
+            register(media.mainImage);
+          }
+        }
+
+        if (media && Array.isArray(media.gallery3d)) {
+          media.gallery3d.forEach((u) => {
+            if (!isDup(u)) {
+              nextGallery.push(u);
+              register(u);
+            }
+          });
+        }
+
+        if (media && Array.isArray(media.blueprintFiles)) {
+          media.blueprintFiles.forEach((u) => {
+            if (!isDup(u)) {
+              nextBlueprints.push(u);
+              register(u);
+            }
+          });
+        }
+
+        next.gallery3d = nextGallery;
+        next.blueprintFiles = nextBlueprints;
+        return next;
+      });
+
+      setAiModalOpen(false);
+      setAiPrefillNotice(
+        '✓ Onglets 1, 2, 3 et 4 pré-remplis par l’Assistant IA. Vous pouvez tout modifier librement avant d’enregistrer.'
+      );
+    }
+
     const selectedEng = validatorList.find((e) => e.id === form.engineerId) || validatorList[0];
 
     return html`
@@ -309,14 +397,39 @@
               ${form.name || 'Nouveau projet architectural'} (${form.id})
             </h2>
           </div>
-          <button
-            type="button"
-            onClick=${onCancel}
-            className="px-3 py-1.5 rounded border border-white/30 text-xs font-semibold hover:bg-white/10"
-          >
-            ← Retour à la liste
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            ${AiPrefillModal &&
+            html`<button
+              type="button"
+              onClick=${() => setAiModalOpen(true)}
+              className="px-3.5 py-1.5 rounded bg-[#3d879b] text-white text-xs font-semibold hover:bg-[#327283] transition shadow-sm"
+            >
+              ✨ Assistant IA (Auto-remplissage)
+            </button>`}
+            <button
+              type="button"
+              onClick=${onCancel}
+              className="px-3 py-1.5 rounded border border-white/30 text-xs font-semibold hover:bg-white/10"
+            >
+              ← Retour à la liste
+            </button>
+          </div>
         </div>
+
+        ${aiPrefillNotice &&
+        html`
+          <div className="px-6 py-2.5 bg-[#3d879b]/12 border-b border-[#3d879b]/25 flex items-center justify-between gap-3 text-xs font-semibold text-[#042e38]">
+            <span>${aiPrefillNotice}</span>
+            <button
+              type="button"
+              onClick=${() => setAiPrefillNotice('')}
+              className="text-[#6e695e] hover:text-[#042e38] font-bold px-1"
+              aria-label="Fermer la notification"
+            >
+              ×
+            </button>
+          </div>
+        `}
 
         <!-- 6 Interactive Tabs -->
         <div className="flex overflow-x-auto border-b border-[#042e38]/15 bg-[#f4f6f8] px-4 pt-3 gap-1.5">
@@ -1092,6 +1205,18 @@
             </button>
           </div>
         </div>
+
+        ${aiModalOpen &&
+        AiPrefillModal &&
+        html`<${AiPrefillModal}
+          existingMedia=${{
+            mainImage: form.mainImage,
+            gallery3d: form.gallery3d,
+            blueprintFiles: form.blueprintFiles,
+          }}
+          onClose=${() => setAiModalOpen(false)}
+          onApplyPrefill=${handleApplyAiPrefill}
+        />`}
       </div>
     `;
   }

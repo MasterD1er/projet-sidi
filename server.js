@@ -13,6 +13,7 @@ const store = require('./backend/db');
 const auth = require('./backend/auth');
 const payments = require('./backend/payments');
 const notifications = require('./backend/notifications');
+const aiPrefill = require('./backend/ai-prefill');
 
 const ROOT_DIR = __dirname;
 const HOST =
@@ -752,6 +753,14 @@ async function handleApi(req, res, urlObj) {
       );
       res.end(csv);
       return;
+    }
+
+    /* ==================== AI PREFILL ASSISTANT (ADMIN / ONIGC / ONAC) ==================== */
+    if (method === 'POST' && pathname === '/api/ai/prefill-project') {
+      if (!requireStaff(req, res, ['admin', 'engineer', 'onac'])) return;
+      const body = await readJsonBody(req);
+      const suggestion = await aiPrefill.generateProjectPrefill(body);
+      return sendJson(res, 200, suggestion, null, req);
     }
 
     /* ==================== PROJECTS CRUD ==================== */
