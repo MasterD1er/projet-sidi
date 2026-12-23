@@ -867,6 +867,20 @@ h3,
   border: 1px solid rgba(4, 46, 56, 0.16);
 }
 
+.tech-badge--promo {
+  background-color: var(--md-anthracite-blue);
+  color: var(--md-white);
+  border: 1px solid var(--md-dark-cyan);
+}
+
+.plan-price-old {
+  text-decoration: line-through;
+  opacity: 0.65;
+  font-size: 0.76rem;
+  color: var(--md-warm-anthracite);
+  margin-bottom: 2px;
+}
+
 .plan-ref {
   position: absolute;
   bottom: 8px;

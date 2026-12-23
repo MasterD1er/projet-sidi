@@ -480,6 +480,297 @@
     deliveryDelay: '48h–72h ouvrées',
   });
 
+  /* ==================== 12. MATRICE DE PRIX IA (GAMME × CAPACITÉ) ==================== */
+  const GAMME_LABELS = Object.freeze({
+    economique: 'Économique (Essentiel)',
+    standard: 'Standard (Confort)',
+    luxe: 'Luxe / VIP (Prestige)',
+  });
+
+  const MATRIX_CAPACITIES = Object.freeze([
+    { id: '2ch', label: '2 chambres' },
+    { id: '3ch', label: '3 chambres' },
+    { id: '4ch', label: '4 chambres' },
+    { id: '5plus', label: '5+ chambres' },
+  ]);
+
+  const DEFAULT_PRICING_MATRIX = {
+    duplexBonusPercent: 18,
+    calcOnlyRatio: 0.37,
+    archiOnlyRatio: 0.65,
+    grid: {
+      economique: { '2ch': 45000, '3ch': 65000, '4ch': 85000, '5plus': 110000 },
+      standard: { '2ch': 80000, '3ch': 105000, '4ch': 140000, '5plus': 185000 },
+      luxe: { '2ch': 135000, '3ch': 175000, '4ch': 230000, '5plus': 310000 },
+    },
+  };
+
+  function resolveCapacityKey(bedrooms) {
+    const b = Number(bedrooms) || 0;
+    if (b <= 2) return '2ch';
+    if (b === 3) return '3ch';
+    if (b === 4) return '4ch';
+    return '5plus';
+  }
+
+  function computeMatrixPrice(matrix, gamme, bedrooms, typology) {
+    const m = matrix && matrix.grid ? matrix : DEFAULT_PRICING_MATRIX;
+    const gKey = m.grid[gamme] ? gamme : 'standard';
+    const capKey = resolveCapacityKey(bedrooms);
+    const base = Number(m.grid[gKey][capKey]) || Number(DEFAULT_PRICING_MATRIX.grid.standard['3ch']);
+    const typ = String(typology || '').toLowerCase();
+    const isMultiLevel = typ.includes('duplex') || typ.includes('r+1') || typ.includes('r+2') || typ.includes('r+3') || typ.includes('immeuble');
+    const bonusPct = isMultiLevel ? Number(m.duplexBonusPercent ?? DEFAULT_PRICING_MATRIX.duplexBonusPercent) : 0;
+    const rawFull = base * (1 + bonusPct / 100);
+    const priceFullPack = Math.ceil(rawFull / 1000) * 1000;
+    const calcRatio = Number(m.calcOnlyRatio ?? DEFAULT_PRICING_MATRIX.calcOnlyRatio);
+    const archiRatio = Number(m.archiOnlyRatio ?? DEFAULT_PRICING_MATRIX.archiOnlyRatio);
+    const priceCalcOnly = Math.ceil((priceFullPack * calcRatio) / 1000) * 1000;
+    const priceArchiOnly = Math.ceil((priceFullPack * archiRatio) / 1000) * 1000;
+    return {
+      gamme: gKey,
+      capacityKey: capKey,
+      duplexBonusApplied: bonusPct,
+      priceFullPack,
+      priceCalcOnly,
+      priceArchiOnly,
+    };
+  }
+
+  function classifyPlanGamme(plan) {
+    if (!plan) return 'standard';
+    const explicit = String(plan.gamme || '').toLowerCase();
+    if (explicit === 'economique' || explicit === 'standard' || explicit === 'luxe') {
+      return explicit;
+    }
+    const typ = String(plan.typology || '').toLowerCase();
+    const price = Number(plan.price || plan.priceFullPack || 0);
+    if (typ.includes('eco') || typ.includes('éco') || (price > 0 && price <= 75000)) {
+      return 'economique';
+    }
+    if (price >= 165000 || typ.includes('immeuble') || typ.includes('r+')) {
+      return 'luxe';
+    }
+    return 'standard';
+  }
+
+  /* ==================== 13. CALENDRIER PROMOTIONNEL & SOLDES DYNAMIQUES ==================== */
+  const DEFAULT_PROMO_EVENTS = [
+    {
+      id: 'evt-nouvel-an',
+      name: 'Nouvel An — Construire cette année',
+      category: 'global',
+      startMonth: 1,
+      startDay: 1,
+      endMonth: 1,
+      endDay: 10,
+      suggestedCode: 'NEUF15',
+      suggestedDiscount: 15,
+      targetGamme: 'all',
+      description: 'Lancement des projets résidentiels de début d’année (particuliers & diaspora).',
+    },
+    {
+      id: 'evt-jeunesse',
+      name: 'Fête de la Jeunesse (11 février)',
+      category: 'local',
+      startMonth: 2,
+      startDay: 9,
+      endMonth: 2,
+      endDay: 12,
+      suggestedCode: 'JEUNE15',
+      suggestedDiscount: 15,
+      targetGamme: 'economique',
+      description: 'Temps fort Cameroun : primo-accédants et maisons compactes évolutives.',
+    },
+    {
+      id: 'evt-saint-valentin',
+      name: 'Saint-Valentin — Maison de Couple',
+      category: 'global',
+      startMonth: 2,
+      startDay: 13,
+      endMonth: 2,
+      endDay: 16,
+      suggestedCode: 'COUPLE10',
+      suggestedDiscount: 10,
+      targetGamme: 'standard',
+      description: 'Offre spéciale jeunes couples et villas familiales.',
+    },
+    {
+      id: 'evt-travail',
+      name: 'Fête du Travail (1er mai)',
+      category: 'global',
+      startMonth: 4,
+      startDay: 29,
+      endMonth: 5,
+      endDay: 3,
+      suggestedCode: 'BATIR12',
+      suggestedDiscount: 12,
+      targetGamme: 'all',
+      description: 'Promotion travailleurs, artisans BTP et coopératives.',
+    },
+    {
+      id: 'evt-fete-nat',
+      name: 'Fête Nationale du Cameroun (20 mai)',
+      category: 'local',
+      startMonth: 5,
+      startDay: 18,
+      endMonth: 5,
+      endDay: 22,
+      suggestedCode: 'CAM20',
+      suggestedDiscount: 20,
+      targetGamme: 'all',
+      description: 'Temps fort national : valorisation des matériaux locaux (BTC, bois, pierre).',
+    },
+    {
+      id: 'evt-prime-days',
+      name: 'Prime Days SIDI-CAM (Juillet)',
+      category: 'global',
+      startMonth: 7,
+      startDay: 10,
+      endMonth: 7,
+      endDay: 16,
+      suggestedCode: 'PRIME15',
+      suggestedDiscount: 15,
+      targetGamme: 'economique',
+      description: 'Opération estivale diaspora & préparation des chantiers de retour au pays.',
+    },
+    {
+      id: 'evt-rentree',
+      name: 'Rentrée & Projets Familiaux (Septembre)',
+      category: 'global',
+      startMonth: 9,
+      startDay: 1,
+      endMonth: 9,
+      endDay: 12,
+      suggestedCode: 'RENTREE10',
+      suggestedDiscount: 10,
+      targetGamme: 'standard',
+      description: 'Reprise des démarches de permis de construire avant la saison sèche.',
+    },
+    {
+      id: 'evt-saison-seche',
+      name: 'Ouverture Saison Sèche — Chantiers',
+      category: 'local',
+      startMonth: 11,
+      startDay: 5,
+      endMonth: 11,
+      endDay: 18,
+      suggestedCode: 'CHANTIER12',
+      suggestedDiscount: 12,
+      targetGamme: 'all',
+      description: 'Fenêtre climatique optimale en Afrique Centrale pour fondations et gros œuvre.',
+    },
+    {
+      id: 'evt-black-friday',
+      name: 'Black Friday & Cyber Monday',
+      category: 'global',
+      startMonth: 11,
+      startDay: 24,
+      endMonth: 11,
+      endDay: 30,
+      suggestedCode: 'BF20',
+      suggestedDiscount: 20,
+      targetGamme: 'all',
+      description: 'Plus forte campagne promotionnelle annuelle sur tout le catalogue.',
+    },
+    {
+      id: 'evt-noel',
+      name: 'Fêtes de Fin d’Année / Noël',
+      category: 'global',
+      startMonth: 12,
+      startDay: 18,
+      endMonth: 12,
+      endDay: 31,
+      suggestedCode: 'NOEL15',
+      suggestedDiscount: 15,
+      targetGamme: 'all',
+      description: 'Cadeau de fin d’année : dossiers prêts à bâtir pour la famille et la diaspora.',
+    },
+  ];
+
+  function toDayDate(year, month, day) {
+    return new Date(year, Math.max(0, (Number(month) || 1) - 1), Number(day) || 1, 12, 0, 0, 0);
+  }
+
+  function evaluatePromoCalendarStatus(events, nowInput) {
+    const now = nowInput ? new Date(nowInput) : new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12, 0, 0, 0);
+    const year = today.getFullYear();
+
+    return (Array.isArray(events) ? events : DEFAULT_PROMO_EVENTS)
+      .filter((ev) => ev && ev.enabled !== false)
+      .map((ev) => {
+        let start = toDayDate(year, ev.startMonth, ev.startDay);
+        let end = toDayDate(year, ev.endMonth, ev.endDay);
+        if (end < today) {
+          start = toDayDate(year + 1, ev.startMonth, ev.startDay);
+          end = toDayDate(year + 1, ev.endMonth, ev.endDay);
+        }
+        const diffDays = Math.round((start.getTime() - today.getTime()) / (24 * 3600 * 1000));
+        let alertStatus = 'upcoming';
+        if (today >= start && today <= end) {
+          alertStatus = 'active_now';
+        } else if (diffDays > 0 && diffDays <= 14) {
+          alertStatus = 'prepare';
+        }
+        const pad = (n) => String(n).padStart(2, '0');
+        return Object.assign({}, ev, {
+          alertStatus,
+          daysUntilStart: diffDays,
+          nextStartIso: `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}`,
+          nextEndIso: `${end.getFullYear()}-${pad(end.getMonth() + 1)}-${pad(end.getDate())}`,
+        });
+      })
+      .sort((a, b) => a.daysUntilStart - b.daysUntilStart);
+  }
+
+  function isPromotionCurrentlyValid(promo, nowInput) {
+    if (!promo || !promo.actif) return false;
+    const pct = Number(promo.pourcentage_remise ?? promo.discountPercent ?? 0);
+    if (pct <= 0 || pct >= 90) return false;
+    const now = nowInput ? new Date(nowInput) : new Date();
+    const yyyy = now.getFullYear();
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
+    const todayIso = `${yyyy}-${mm}-${dd}`;
+    if (promo.date_debut && todayIso < promo.date_debut) return false;
+    if (promo.date_fin && todayIso > promo.date_fin) return false;
+    return true;
+  }
+
+  function applyActivePromotion(basePrice, plan, activePromos, nowInput) {
+    const orig = Math.round(Number(basePrice) || 0);
+    if (!orig || !Array.isArray(activePromos) || activePromos.length === 0) {
+      return { finalPrice: orig, originalPrice: orig, discountPercent: 0, promo: null };
+    }
+    const planGamme = classifyPlanGamme(plan);
+    let bestPromo = null;
+    let bestDiscount = 0;
+
+    for (const p of activePromos) {
+      if (!isPromotionCurrentlyValid(p, nowInput)) continue;
+      const target = String(p.gamme_cible || 'all').toLowerCase();
+      if (target !== 'all' && target !== planGamme) continue;
+      const pct = Number(p.pourcentage_remise) || 0;
+      if (pct > bestDiscount) {
+        bestDiscount = pct;
+        bestPromo = p;
+      }
+    }
+
+    if (!bestPromo || bestDiscount <= 0) {
+      return { finalPrice: orig, originalPrice: orig, discountPercent: 0, promo: null };
+    }
+
+    const discounted = Math.max(1000, Math.round((orig * (1 - bestDiscount / 100)) / 500) * 500);
+    return {
+      finalPrice: discounted,
+      originalPrice: orig,
+      discountPercent: bestDiscount,
+      promo: bestPromo,
+    };
+  }
+
   return {
     BRAND_PALETTE,
     MODULE_NAMES,
@@ -508,5 +799,15 @@
     PAYMENT_CHANNELS,
     CHANNEL_LABELS,
     CATALOG_FILTER_BOUNDS,
+    GAMME_LABELS,
+    MATRIX_CAPACITIES,
+    DEFAULT_PRICING_MATRIX,
+    resolveCapacityKey,
+    computeMatrixPrice,
+    classifyPlanGamme,
+    DEFAULT_PROMO_EVENTS,
+    evaluatePromoCalendarStatus,
+    isPromotionCurrentlyValid,
+    applyActivePromotion,
   };
 });

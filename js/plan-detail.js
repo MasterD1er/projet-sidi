@@ -115,9 +115,19 @@
     }));
   }
 
+  function getDiscountedFormulaPrice(proj, formulaId) {
+    const { computeFormulaPrice, applyActivePromotion, ACTIVE_PROMOTIONS } = global.SIDICAM.data;
+    const raw = computeFormulaPrice(proj, formulaId);
+    const promos = (detailData && detailData.activePromotions) || ACTIVE_PROMOTIONS || [];
+    if (typeof applyActivePromotion !== 'function') {
+      return { finalPrice: raw, originalPrice: raw, discountPercent: 0, promo: null };
+    }
+    return applyActivePromotion(raw, proj, promos);
+  }
+
   function computeSelectedTotal(project) {
-    const { computeFormulaPrice } = global.SIDICAM.data;
-    const basePrice = computeFormulaPrice(project, selectedPack);
+    const promoInfo = getDiscountedFormulaPrice(project, selectedPack);
+    const basePrice = promoInfo.finalPrice;
 
     const flexList = getActiveFlexList(project);
     const flexSum = selectedFlexKeys.reduce((acc, key) => {
@@ -125,7 +135,7 @@
       return acc + (found ? found.price : 0);
     }, 0);
 
-    return { basePrice, flexSum, total: basePrice + flexSum };
+    return { basePrice, promoInfo, flexSum, total: basePrice + flexSum };
   }
 
   function computeConstructionBudget(project, simulatorConfig, pricing) {
@@ -210,7 +220,8 @@
     );
 
     const flexList = getActiveFlexList(project);
-    const { basePrice, total } = computeSelectedTotal(project);
+    const totals = computeSelectedTotal(project);
+    const { basePrice, total } = totals;
     const budget = computeConstructionBudget(project, simulatorConfig, pricing);
     const activeFormula =
       DOSSIER_FORMULAS.find((f) => f.id === selectedPack) || DOSSIER_FORMULAS[0];
@@ -379,12 +390,17 @@
               </p>
 
               <!-- Sélecteur de formule (Dossier Complet / Plans archi seuls / Structure & DQE seuls) -->
-              <div class="detail-pack-label">${isEn ? '1. Choose your engineering package' : '1. Choisissez votre formule de dossier'}</div>
+              <div class="detail-pack-label" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                <span>${isEn ? '1. Choose your engineering package' : '1. Choisissez votre formule de dossier'}</span>
+                ${totals.promoInfo && totals.promoInfo.discountPercent > 0 && totals.promoInfo.promo
+                  ? `<span class="tech-badge tech-badge--promo">-${totals.promoInfo.discountPercent} % • ${escapeHtml(totals.promoInfo.promo.nom_evenement)}</span>`
+                  : ''}
+              </div>
               <div class="pack-options-list">
                 ${DOSSIER_FORMULAS.map((formula) => {
                   const isSel = selectedPack === formula.id;
                   const fText = formula[lang] || formula.fr;
-                  const fPrice = computeFormulaPrice(project, formula.id);
+                  const fPromo = getDiscountedFormulaPrice(project, formula.id);
                   return `
                     <label class="pack-option-card ${isSel ? 'is-selected' : ''}">
                       <div class="pack-option-left">
@@ -394,7 +410,10 @@
                           <div class="pack-option-desc">${escapeHtml(fText.desc)}</div>
                         </div>
                       </div>
-                      <strong class="pack-option-price">${renderDualPriceHtml(fPrice, { variant: 'stacked' })}</strong>
+                      <div style="text-align:right;">
+                        ${fPromo.discountPercent > 0 ? `<div class="plan-price-old">${renderDualPriceHtml(fPromo.originalPrice, { variant: 'compact' })}</div>` : ''}
+                        <strong class="pack-option-price">${renderDualPriceHtml(fPromo.finalPrice, { variant: 'stacked' })}</strong>
+                      </div>
                     </label>
                   `;
                 }).join('')}
@@ -839,6 +858,9 @@
         const boot = await pubRes.json();
         if (Array.isArray(boot.plans) && boot.plans.length > 0) {
           global.SIDICAM.data.PLANS = boot.plans;
+        }
+        if (Array.isArray(boot.activePromotions)) {
+          global.SIDICAM.data.ACTIVE_PROMOTIONS = boot.activePromotions;
         }
       }
 

@@ -134,7 +134,7 @@
 
   function renderGrid() {
     const { t, getLang, renderDualPriceHtml } = global.SIDICAM.i18n;
-    const { TYPOLOGIES, getValidationBadgeLabel } = global.SIDICAM.data;
+    const { TYPOLOGIES, getValidationBadgeLabel, ACTIVE_PROMOTIONS, applyActivePromotion } = global.SIDICAM.data;
     const lang = getLang();
     const grid = document.getElementById('plansGrid');
     const countEl = document.getElementById('resultsCount');
@@ -163,6 +163,11 @@
         const typObj = TYPOLOGIES.find((tp) => tp.id === plan.typology);
         const typLabel = typObj ? typObj[lang] : plan.typology;
         const bedsLabel = plan.bedrooms >= 4 ? '4+' : String(plan.bedrooms);
+        const promoInfo =
+          typeof applyActivePromotion === 'function'
+            ? applyActivePromotion(plan.price, plan, ACTIVE_PROMOTIONS || [])
+            : { finalPrice: plan.price, originalPrice: plan.price, discountPercent: 0, promo: null };
+        const hasPromo = promoInfo.discountPercent > 0 && promoInfo.promo;
 
         return `
           <article class="plan-card is-clickable" data-plan-id="${plan.id}" tabindex="0" aria-label="Voir les détails de ${plan.title[lang]}">
@@ -171,6 +176,7 @@
               <div class="plan-badges-top">
                 <span class="tech-badge tech-badge--onigc">${getValidationBadgeLabel(plan, lang)}</span>
                 <span class="tech-badge tech-badge--material">${plan.dominantMaterial[lang]}</span>
+                ${hasPromo ? `<span class="tech-badge tech-badge--promo">-${promoInfo.discountPercent} % • ${promoInfo.promo.nom_evenement}</span>` : ''}
               </div>
               <span class="plan-ref">${plan.id}</span>
             </div>
@@ -198,7 +204,10 @@
 
               <div class="plan-price-row">
                 <span style="font-size:0.78rem;color:var(--md-warm-anthracite);">DWG + PDF + DQE</span>
-                <strong class="plan-price">${renderDualPriceHtml(plan.price, { variant: 'stacked' })}</strong>
+                <div style="text-align:right;">
+                  ${hasPromo ? `<div class="plan-price-old">${renderDualPriceHtml(promoInfo.originalPrice, { variant: 'compact' })}</div>` : ''}
+                  <strong class="plan-price">${renderDualPriceHtml(promoInfo.finalPrice, { variant: 'stacked' })}</strong>
+                </div>
               </div>
 
               <div class="plan-actions">
@@ -243,11 +252,15 @@
           e.stopPropagation();
           const plan = plans.find((p) => p.id === id);
           if (!plan) return;
+          const promoInfo =
+            typeof applyActivePromotion === 'function'
+              ? applyActivePromotion(plan.price, plan, ACTIVE_PROMOTIONS || [])
+              : { finalPrice: plan.price };
           global.SIDICAM.cart.addItem({
             planId: plan.id,
-            basePrice: plan.price,
+            basePrice: promoInfo.finalPrice,
             flexOptions: [],
-            totalPrice: plan.price,
+            totalPrice: promoInfo.finalPrice,
           });
           global.SIDICAM.app.showToast(plan.title[lang] + ' — ' + t('catalog.card.btn.added'));
         } else if (action === 'flex') {

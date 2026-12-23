@@ -33,6 +33,8 @@
     DOSSIER_FORMULAS: pricing.DOSSIER_FORMULAS,
     computeFormulaPrice: pricing.computeFormulaPrice,
     DEFAULT_PRICING: pricing.DEFAULT_PRICING,
+    ACTIVE_PROMOTIONS: [],
+    applyActivePromotion: pricing.applyActivePromotion,
     PLANS: plansData.getPublishedSeedFrontPlans(),
     SIMULATOR_CONFIG: pricing.computeSimulatorConfig(pricing.DEFAULT_PRICING),
     getValidationBadgeLabel: plansData.getValidationBadgeLabel,

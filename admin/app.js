@@ -66,6 +66,10 @@
     const [orders, setOrders] = useState(INITIAL_ORDERS);
     const [payments, setPayments] = useState([]);
     const [pricing, setPricing] = useState(INITIAL_PRICING);
+    const [pricingMatrix, setPricingMatrix] = useState(global.SIDICAM_ADMIN.DEFAULT_PRICING_MATRIX);
+    const [promotions, setPromotions] = useState([]);
+    const [activePromotions, setActivePromotions] = useState([]);
+    const [promoCalendar, setPromoCalendar] = useState([]);
     const [users, setUsers] = useState(INITIAL_USERS);
     const [leads, setLeads] = useState([]);
     const [staffAccounts, setStaffAccounts] = useState([]);
@@ -97,6 +101,10 @@
         setOrders(data.orders || []);
         setPayments(data.payments || []);
         setPricing(data.pricing || INITIAL_PRICING);
+        if (data.pricingMatrix) setPricingMatrix(data.pricingMatrix);
+        setActivePromotions(data.activePromotions || []);
+        setPromotions(data.promotions || []);
+        setPromoCalendar(data.promoCalendar || []);
         setUsers(data.users || []);
         setLeads(data.leads || []);
         setStaffAccounts(data.staffAccounts || []);
@@ -396,6 +404,88 @@
       setEditingProject(null);
     }
 
+    async function handleSavePricingMatrix(nextMatrix) {
+      try {
+        const data = await apiRequest('/api/pricing-matrix', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(nextMatrix),
+        });
+        if (data.pricingMatrix) setPricingMatrix(data.pricingMatrix);
+        notify('Grille tarifaire IA (Gamme × Capacité) enregistrée dans SQLite.');
+      } catch (err) {
+        notify('Erreur grille tarifaire : ' + err.message);
+      }
+    }
+
+    async function handleCreatePromotion(payload) {
+      try {
+        const data = await apiRequest('/api/promotions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        if (data.promotions) setPromotions(data.promotions);
+        if (data.activePromotions) setActivePromotions(data.activePromotions);
+        notify(`Promotion « ${data.promotion?.nom_evenement || ''} » activée (-${data.promotion?.pourcentage_remise || 0} %).`);
+        return data.promotion;
+      } catch (err) {
+        notify('Erreur activation promo : ' + err.message);
+        throw err;
+      }
+    }
+
+    async function handleDeactivatePromotion(id) {
+      try {
+        const data = await apiRequest(`/api/promotions/${encodeURIComponent(id)}/deactivate`, {
+          method: 'POST',
+        });
+        if (data.promotions) setPromotions(data.promotions);
+        if (data.activePromotions) setActivePromotions(data.activePromotions);
+        notify('Promotion désactivée — retour aux prix normaux.');
+      } catch (err) {
+        notify('Erreur désactivation : ' + err.message);
+      }
+    }
+
+    async function handleDeactivateAllPromotions() {
+      try {
+        const data = await apiRequest('/api/promotions/deactivate-all', { method: 'POST' });
+        if (data.promotions) setPromotions(data.promotions);
+        if (data.activePromotions) setActivePromotions(data.activePromotions);
+        notify('Toutes les promotions actives ont été désactivées.');
+      } catch (err) {
+        notify('Erreur désactivation : ' + err.message);
+      }
+    }
+
+    async function handleSavePromoEvent(ev) {
+      try {
+        const data = await apiRequest('/api/promo-calendar', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(ev),
+        });
+        if (data.promoCalendar) setPromoCalendar(data.promoCalendar);
+        notify('Événement enregistré dans le calendrier promotionnel.');
+      } catch (err) {
+        notify('Erreur calendrier : ' + err.message);
+        throw err;
+      }
+    }
+
+    async function handleDeletePromoEvent(id) {
+      try {
+        const data = await apiRequest(`/api/promo-calendar/${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+        });
+        if (data.promoCalendar) setPromoCalendar(data.promoCalendar);
+        notify('Événement supprimé du calendrier.');
+      } catch (err) {
+        notify('Erreur suppression : ' + err.message);
+      }
+    }
+
     if (authChecking) {
       return html`
         <div className="min-h-screen bg-[#042e38] text-white flex items-center justify-center text-sm">
@@ -410,6 +500,9 @@
 
     const isAdmin = currentUser.role === 'admin';
     const isMairie = currentUser.role === 'mairie';
+    const promoAlertsCount = isAdmin
+      ? (promoCalendar || []).filter((ev) => ev.alertStatus === 'active_now' || ev.alertStatus === 'prepare').length
+      : 0;
     const counts = {
       projects: projects.length,
       flexPending: orders.filter((o) => o.status === 'En modification').length,
@@ -468,13 +561,31 @@
                 ${currentUser.onigcReg ? ` (${currentUser.onigcReg})` : ''}
               </span>
             </div>
-            <button
-              type="button"
-              onClick=${() => loadFromApi(true)}
-              className="px-2.5 py-1 rounded border border-[#042e38]/20 text-[#042e38] font-semibold hover:border-[#3d879b]"
-            >
-              ↻ Actualiser
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              ${isAdmin && promoAlertsCount > 0 &&
+              html`<button
+                type="button"
+                onClick=${() => handleSelectView('dashboard')}
+                className="px-2.5 py-1 rounded bg-[#3d879b]/15 border border-[#3d879b]/40 text-[#042e38] font-semibold hover:bg-[#3d879b] hover:text-white transition"
+              >
+                🔔 ${promoAlertsCount} rappel(s) promo
+              </button>`}
+              ${isAdmin && activePromotions.length > 0 &&
+              html`<button
+                type="button"
+                onClick=${() => handleSelectView('dashboard')}
+                className="px-2.5 py-1 rounded bg-[#042e38] text-white font-semibold hover:bg-[#3d879b] transition"
+              >
+                🏷️ ${activePromotions.length} solde(s) actif(s)
+              </button>`}
+              <button
+                type="button"
+                onClick=${() => loadFromApi(true)}
+                className="px-2.5 py-1 rounded border border-[#042e38]/20 text-[#042e38] font-semibold hover:border-[#3d879b]"
+              >
+                ↻ Actualiser
+              </button>
+            </div>
           </div>
 
           <main className="flex-1 p-5 sm:p-8 max-w-7xl w-full mx-auto">
@@ -484,6 +595,14 @@
               projects=${projects}
               orders=${orders}
               currentUser=${currentUser}
+              promoCalendar=${promoCalendar}
+              promotions=${promotions}
+              activePromotions=${activePromotions}
+              onCreatePromotion=${handleCreatePromotion}
+              onDeactivatePromotion=${handleDeactivatePromotion}
+              onDeactivateAllPromotions=${handleDeactivateAllPromotions}
+              onSavePromoEvent=${handleSavePromoEvent}
+              onDeletePromoEvent=${handleDeletePromoEvent}
               onNavigate=${handleSelectView}
               onInspectOrder=${handleInspectOrder}
               onNewProject=${handleNewProject}
@@ -517,8 +636,10 @@
             isAdmin &&
             html`<${PricingView}
               pricing=${pricing}
+              pricingMatrix=${pricingMatrix}
               onUpdateMaterial=${handleUpdateMaterial}
               onUpdateZone=${handleUpdateZone}
+              onSavePricingMatrix=${handleSavePricingMatrix}
               onResetPricing=${handleResetPricing}
             />`}
 

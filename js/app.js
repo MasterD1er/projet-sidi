@@ -179,6 +179,9 @@
       if (payload.simulatorConfig) {
         global.SIDICAM.data.SIMULATOR_CONFIG = payload.simulatorConfig;
       }
+      global.SIDICAM.data.ACTIVE_PROMOTIONS = Array.isArray(payload.activePromotions)
+        ? payload.activePromotions
+        : [];
     } catch (_) {
       // Graceful fallback to static js/data.js dataset
     }

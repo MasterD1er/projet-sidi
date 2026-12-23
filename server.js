@@ -424,6 +424,7 @@ async function handleApi(req, res, urlObj) {
       return sendJson(res, 200, {
         plans,
         pricing,
+        activePromotions: store.getActivePromotions(),
         simulatorConfig: store.computeSimulatorConfig(pricing),
       });
     }
@@ -441,6 +442,7 @@ async function handleApi(req, res, urlObj) {
         engineer: detail.engineer,
         similar: detail.similar,
         pricing,
+        activePromotions: store.getActivePromotions(),
         simulatorConfig: store.computeSimulatorConfig(pricing),
       });
     }
@@ -704,6 +706,10 @@ async function handleApi(req, res, urlObj) {
           : allOrders,
         payments: isMairie ? [] : store.getAllPayments(),
         pricing: isMairie ? null : store.getPricing(),
+        pricingMatrix: isMairie ? null : store.getPricingMatrix(),
+        activePromotions: store.getActivePromotions(),
+        promotions: isAdmin ? store.getAllPromotions() : [],
+        promoCalendar: isAdmin ? store.getPromoCalendar() : [],
         users: isAdmin ? store.getAllUsers() : [],
         leads: isAdmin ? store.getAllLeads() : [],
         staffAccounts: isAdmin ? store.listStaffAccounts() : [],
@@ -755,12 +761,104 @@ async function handleApi(req, res, urlObj) {
       return;
     }
 
-    /* ==================== AI PREFILL ASSISTANT (ADMIN / ONIGC / ONAC) ==================== */
+    /* ==================== AI PREFILL ASSISTANT & PROMOTIONS ==================== */
     if (method === 'POST' && pathname === '/api/ai/prefill-project') {
       if (!requireStaff(req, res, ['admin', 'engineer', 'onac'])) return;
       const body = await readJsonBody(req);
-      const suggestion = await aiPrefill.generateProjectPrefill(body);
+      const suggestion = await aiPrefill.generateProjectPrefill(body, store.getPricingMatrix());
       return sendJson(res, 200, suggestion, null, req);
+    }
+
+    if (method === 'POST' && pathname === '/api/ai/promo-command') {
+      if (!requireStaff(req, res, ['admin'])) return;
+      const body = await readJsonBody(req);
+      if (!body.command || !String(body.command).trim()) {
+        return sendJson(res, 400, { error: 'Veuillez saisir une instruction promotionnelle.' }, null, req);
+      }
+      const parsed = aiPrefill.parsePromotionCommand(body.command, store.getAllProjects());
+      return sendJson(res, 200, { preview: parsed }, null, req);
+    }
+
+    if (method === 'GET' && pathname === '/api/pricing-matrix') {
+      if (!requireStaff(req, res, ['admin', 'engineer', 'onac'])) return;
+      return sendJson(res, 200, { pricingMatrix: store.getPricingMatrix() }, null, req);
+    }
+
+    if (method === 'PUT' && pathname === '/api/pricing-matrix') {
+      if (!requireStaff(req, res, ['admin'])) return;
+      const body = await readJsonBody(req);
+      const matrix = store.savePricingMatrix(body);
+      return sendJson(res, 200, { pricingMatrix: matrix }, null, req);
+    }
+
+    if (method === 'GET' && pathname === '/api/promo-calendar') {
+      if (!requireStaff(req, res, ['admin'])) return;
+      return sendJson(res, 200, { promoCalendar: store.getPromoCalendar() }, null, req);
+    }
+
+    if (method === 'POST' && pathname === '/api/promo-calendar') {
+      if (!requireStaff(req, res, ['admin'])) return;
+      const body = await readJsonBody(req);
+      const promoCalendar = store.upsertPromoEvent(body);
+      return sendJson(res, 200, { promoCalendar }, null, req);
+    }
+
+    if (method === 'DELETE' && pathname.startsWith('/api/promo-calendar/')) {
+      if (!requireStaff(req, res, ['admin'])) return;
+      const id = decodeURIComponent(pathname.slice('/api/promo-calendar/'.length));
+      const deleted = store.deletePromoEvent(id);
+      return deleted
+        ? sendJson(res, 200, { deleted: true, promoCalendar: store.getPromoCalendar() }, null, req)
+        : sendJson(res, 404, { error: 'Événement introuvable.' }, null, req);
+    }
+
+    if (method === 'GET' && pathname === '/api/promotions') {
+      const scope = searchParams.get('scope');
+      if (scope === 'all') {
+        if (!requireStaff(req, res, ['admin'])) return;
+        return sendJson(res, 200, {
+          promotions: store.getAllPromotions(),
+          activePromotions: store.getActivePromotions(),
+        }, null, req);
+      }
+      return sendJson(res, 200, { activePromotions: store.getActivePromotions() }, null, req);
+    }
+
+    if (method === 'POST' && pathname === '/api/promotions') {
+      const session = requireStaff(req, res, ['admin']);
+      if (!session) return;
+      const body = await readJsonBody(req);
+      const promotion = store.createPromotion(body, session.account);
+      return sendJson(res, 201, {
+        promotion,
+        promotions: store.getAllPromotions(),
+        activePromotions: store.getActivePromotions(),
+      }, null, req);
+    }
+
+    if (method === 'POST' && pathname === '/api/promotions/deactivate-all') {
+      if (!requireStaff(req, res, ['admin'])) return;
+      const count = store.deactivateAllPromotions();
+      return sendJson(res, 200, {
+        deactivatedCount: count,
+        promotions: store.getAllPromotions(),
+        activePromotions: store.getActivePromotions(),
+      }, null, req);
+    }
+
+    if (method === 'POST' && pathname.startsWith('/api/promotions/') && pathname.endsWith('/deactivate')) {
+      if (!requireStaff(req, res, ['admin'])) return;
+      const id = decodeURIComponent(
+        pathname.slice('/api/promotions/'.length, pathname.length - '/deactivate'.length)
+      );
+      const ok = store.deactivatePromotion(id);
+      return ok
+        ? sendJson(res, 200, {
+            ok: true,
+            promotions: store.getAllPromotions(),
+            activePromotions: store.getActivePromotions(),
+          }, null, req)
+        : sendJson(res, 404, { error: 'Promotion introuvable.' }, null, req);
     }
 
     /* ==================== PROJECTS CRUD ==================== */

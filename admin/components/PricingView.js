@@ -5,12 +5,50 @@
 (function (global) {
   'use strict';
 
-  const { useState } = global.React;
-  const { html, DualPrice, formatUSD, INITIAL_PRICING, SIMULATOR_DEFAULTS } = global.SIDICAM_ADMIN;
+  const { useState, useEffect } = global.React;
+  const {
+    html,
+    DualPrice,
+    formatUSD,
+    INITIAL_PRICING,
+    SIMULATOR_DEFAULTS,
+    GAMME_LABELS,
+    MATRIX_CAPACITIES,
+    DEFAULT_PRICING_MATRIX,
+  } = global.SIDICAM_ADMIN;
 
-  function PricingView({ pricing, onUpdateMaterial, onUpdateZone, onResetPricing }) {
+  function PricingView({ pricing, pricingMatrix, onUpdateMaterial, onUpdateZone, onSavePricingMatrix, onResetPricing }) {
     const cal = SIMULATOR_DEFAULTS.adminCalibration;
     const [sampleSurface, setSampleSurface] = useState(cal.defaultSurface);
+    const [matrixDraft, setMatrixDraft] = useState(() =>
+      JSON.parse(JSON.stringify(pricingMatrix || DEFAULT_PRICING_MATRIX))
+    );
+    const [savingMatrix, setSavingMatrix] = useState(false);
+
+    useEffect(() => {
+      if (pricingMatrix && pricingMatrix.grid) {
+        setMatrixDraft(JSON.parse(JSON.stringify(pricingMatrix)));
+      }
+    }, [pricingMatrix]);
+
+    function updateMatrixCell(gamme, cap, val) {
+      setMatrixDraft((prev) => {
+        const next = JSON.parse(JSON.stringify(prev));
+        if (!next.grid[gamme]) next.grid[gamme] = {};
+        next.grid[gamme][cap] = Math.max(5000, Number(val) || 0);
+        return next;
+      });
+    }
+
+    async function handleSaveMatrixClick() {
+      if (!onSavePricingMatrix) return;
+      setSavingMatrix(true);
+      try {
+        await onSavePricingMatrix(matrixDraft);
+      } finally {
+        setSavingMatrix(false);
+      }
+    }
 
     const defPrice = (id) => (INITIAL_PRICING.materials.find((m) => m.id === id) || {}).price || 0;
     const ciment = pricing.materials.find((m) => m.id === 'ciment')?.price || defPrice('ciment');
@@ -179,6 +217,91 @@
             <div className="mt-4 pt-3 border-t border-white/15 text-[11px] text-white/65">
               Base calculée avec ratio main-d’œuvre ${laborPct} % et matériaux locaux (BTC / ciment / acier).
             </div>
+          </div>
+        </div>
+
+        <!-- AI Pricing Matrix (Gamme x Capacity) -->
+        <div className="bg-white rounded-lg border border-[#042e38]/12 shadow-sm overflow-hidden">
+          <div className="px-5 py-4 border-b border-[#042e38]/10 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="font-display text-xs tracking-widest uppercase text-[#3d879b]">
+                MATRICE TARIFAIRE IA · PRÉ-REMPLISSAGE ONGLET 6
+              </div>
+              <h2 className="font-display text-lg text-[#042e38] uppercase mt-0.5">
+                Grille par Gamme &amp; Capacité (FCFA + USD)
+              </h2>
+              <p className="text-xs text-[#6e695e]">
+                Utilisée automatiquement par l’Assistant IA pour calculer le Pack complet et la Note seule (~37 %)
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="text-xs font-semibold text-[#042e38] flex items-center gap-2">
+                <span>Bonus R+1 / Duplex :</span>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  value=${matrixDraft.duplexBonusPercent ?? 18}
+                  onInput=${(e) =>
+                    setMatrixDraft((prev) =>
+                      Object.assign({}, prev, { duplexBonusPercent: Number(e.target.value) || 0 })
+                    )
+                  }
+                  className="w-16 px-2 py-1 rounded border border-[#042e38]/25 text-xs font-display text-[#042e38]"
+                />
+                <span>%</span>
+              </label>
+              <button
+                type="button"
+                disabled=${savingMatrix}
+                onClick=${handleSaveMatrixClick}
+                className="px-4 py-2 rounded bg-[#3d879b] text-white text-xs font-semibold hover:bg-[#042e38] transition disabled:opacity-60"
+              >
+                ${savingMatrix ? 'Enregistrement...' : 'Enregistrer la grille IA'}
+              </button>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-sm">
+              <thead>
+                <tr className="bg-[#f4f6f8] text-[#6e695e] text-xs uppercase border-b border-[#042e38]/10">
+                  <th className="py-3 px-4">Gamme / Niveau</th>
+                  ${MATRIX_CAPACITIES.map(
+                    (cap) => html`<th key=${cap.id} className="py-3 px-4">${cap.label}</th>`
+                  )}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#042e38]/10">
+                ${Object.keys(GAMME_LABELS).map(
+                  (gKey) => html`
+                    <tr key=${gKey} className="hover:bg-[#f4f6f8]/60">
+                      <td className="py-3 px-4 font-bold text-[#042e38]">${GAMME_LABELS[gKey]}</td>
+                      ${MATRIX_CAPACITIES.map((cap) => {
+                        const val = (matrixDraft.grid && matrixDraft.grid[gKey] && matrixDraft.grid[gKey][cap.id]) || 0;
+                        return html`
+                          <td key=${cap.id} className="py-3 px-4">
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="number"
+                                step="5000"
+                                min="5000"
+                                value=${val}
+                                onInput=${(e) => updateMatrixCell(gKey, cap.id, e.target.value)}
+                                className="w-28 px-2.5 py-1.5 rounded border border-[#042e38]/25 text-xs font-display text-[#042e38] bg-white"
+                              />
+                              <span className="text-[11px] font-semibold text-[#3d879b]">FCFA</span>
+                            </div>
+                            <div className="text-[10px] text-[#6e695e] mt-0.5">${formatUSD(val)}</div>
+                          </td>
+                        `;
+                      })}
+                    </tr>
+                  `
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
       </div>

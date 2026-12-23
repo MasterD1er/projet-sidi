@@ -229,6 +229,42 @@ function initSchema() {
       detail TEXT DEFAULT '',
       wa_link TEXT DEFAULT ''
     );
+
+    CREATE TABLE IF NOT EXISTS pricing_matrix (
+      gamme TEXT NOT NULL,
+      capacity_key TEXT NOT NULL,
+      price INTEGER NOT NULL,
+      duplex_bonus_percent INTEGER NOT NULL DEFAULT 18,
+      PRIMARY KEY (gamme, capacity_key)
+    );
+
+    CREATE TABLE IF NOT EXISTS promo_calendar (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'global',
+      start_month INTEGER NOT NULL,
+      start_day INTEGER NOT NULL,
+      end_month INTEGER NOT NULL,
+      end_day INTEGER NOT NULL,
+      suggested_code TEXT DEFAULT '',
+      suggested_discount INTEGER NOT NULL DEFAULT 15,
+      target_gamme TEXT NOT NULL DEFAULT 'all',
+      description TEXT DEFAULT '',
+      enabled INTEGER NOT NULL DEFAULT 1
+    );
+
+    CREATE TABLE IF NOT EXISTS promotions_actives (
+      id TEXT PRIMARY KEY,
+      nom_evenement TEXT NOT NULL,
+      code_promo TEXT DEFAULT '',
+      pourcentage_remise INTEGER NOT NULL,
+      gamme_cible TEXT NOT NULL DEFAULT 'all',
+      date_debut TEXT NOT NULL,
+      date_fin TEXT NOT NULL,
+      actif INTEGER NOT NULL DEFAULT 1,
+      created_by TEXT DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
   `);
 
   // Safe schema migration for existing SQLite databases
@@ -295,6 +331,10 @@ function rowToProject(row) {
     dqeQuantities: safeJson(row.dqe_quantities_json, { cementBags: 0, steelKg: 0, blocksCount: 0, timberM3: 0 }),
     flexOptions: safeJson(row.flex_options_json, {}),
     popularRank: Number(row.popular_rank) || 99,
+    gamme: frontMeta.gamme || pricingConfig.classifyPlanGamme({
+      typology: row.typology,
+      priceFullPack: Number(row.price_full_pack) || 0,
+    }),
     frontMeta,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -313,6 +353,9 @@ function upsertProject(proj) {
   }
   if (typeof proj.onacValidated === 'boolean') {
     mergedFrontMeta.onacValidated = proj.onacValidated;
+  }
+  if (typeof proj.gamme === 'string' && ['economique', 'standard', 'luxe'].includes(proj.gamme)) {
+    mergedFrontMeta.gamme = proj.gamme;
   }
   // Keep dominantMaterial synced if user changed constructiveSystem in admin
   if (existing && proj.constructiveSystem && !proj.frontMeta) {
@@ -1741,6 +1784,18 @@ function seedIfEmpty() {
     'Actif'
   );
 
+  // Semer la grille tarifaire IA par défaut si vide
+  const matrixCount = db.prepare('SELECT COUNT(*) AS c FROM pricing_matrix').get().c;
+  if (matrixCount === 0) {
+    savePricingMatrix(pricingConfig.DEFAULT_PRICING_MATRIX);
+  }
+
+  // Semer le calendrier promotionnel annuel si vide
+  const calCount = db.prepare('SELECT COUNT(*) AS c FROM promo_calendar').get().c;
+  if (calCount === 0) {
+    (pricingConfig.DEFAULT_PROMO_EVENTS || []).forEach((ev) => upsertPromoEvent(ev));
+  }
+
   // Semer 2 contrôles pilotes initiaux à la Mairie de Yaoundé 5e si le journal est vide
   const checkCount = db.prepare('SELECT COUNT(*) AS c FROM municipality_checks').get().c;
   if (checkCount === 0) {
@@ -1803,6 +1858,204 @@ initSchema();
 seedIfEmpty();
 applyAdminPasswordOverride();
 
+function getPricingMatrix() {
+  const rows = db.prepare('SELECT * FROM pricing_matrix').all();
+  const base = JSON.parse(JSON.stringify(pricingConfig.DEFAULT_PRICING_MATRIX));
+  if (!rows || rows.length === 0) return base;
+
+  let bonus = base.duplexBonusPercent;
+  rows.forEach((r) => {
+    if (base.grid[r.gamme] && Object.prototype.hasOwnProperty.call(base.grid[r.gamme], r.capacity_key)) {
+      base.grid[r.gamme][r.capacity_key] = Number(r.price) || base.grid[r.gamme][r.capacity_key];
+      bonus = Number(r.duplex_bonus_percent);
+    }
+  });
+  base.duplexBonusPercent = Number.isFinite(bonus) ? bonus : base.duplexBonusPercent;
+  return base;
+}
+
+function savePricingMatrix(matrixPayload) {
+  const payload = matrixPayload && matrixPayload.grid ? matrixPayload : pricingConfig.DEFAULT_PRICING_MATRIX;
+  const bonus = Math.max(0, Math.min(100, Number(payload.duplexBonusPercent ?? 18)));
+  const stmt = db.prepare(`
+    INSERT INTO pricing_matrix (gamme, capacity_key, price, duplex_bonus_percent)
+    VALUES (?, ?, ?, ?)
+    ON CONFLICT(gamme, capacity_key) DO UPDATE SET
+      price = excluded.price,
+      duplex_bonus_percent = excluded.duplex_bonus_percent
+  `);
+  ['economique', 'standard', 'luxe'].forEach((g) => {
+    const row = (payload.grid && payload.grid[g]) || pricingConfig.DEFAULT_PRICING_MATRIX.grid[g];
+    ['2ch', '3ch', '4ch', '5plus'].forEach((cap) => {
+      const price = Math.max(5000, Math.round(Number(row[cap]) || 50000));
+      stmt.run(g, cap, price, bonus);
+    });
+  });
+  return getPricingMatrix();
+}
+
+function rowToPromoEvent(row) {
+  return {
+    id: row.id,
+    name: row.name,
+    category: row.category || 'global',
+    startMonth: Number(row.start_month) || 1,
+    startDay: Number(row.start_day) || 1,
+    endMonth: Number(row.end_month) || 1,
+    endDay: Number(row.end_day) || 1,
+    suggestedCode: row.suggested_code || '',
+    suggestedDiscount: Number(row.suggested_discount) || 15,
+    targetGamme: row.target_gamme || 'all',
+    description: row.description || '',
+    enabled: Boolean(row.enabled),
+  };
+}
+
+function getPromoCalendar() {
+  const rows = db
+    .prepare('SELECT * FROM promo_calendar ORDER BY start_month ASC, start_day ASC')
+    .all()
+    .map(rowToPromoEvent);
+  return pricingConfig.evaluatePromoCalendarStatus(rows);
+}
+
+function upsertPromoEvent(ev) {
+  const id = String(ev.id || `evt-${Date.now().toString(36)}`).trim();
+  const name = String(ev.name || '').trim();
+  if (!name) throw createHttpError(400, 'Le nom de l’événement est requis.');
+  db.prepare(`
+    INSERT INTO promo_calendar (
+      id, name, category, start_month, start_day, end_month, end_day,
+      suggested_code, suggested_discount, target_gamme, description, enabled
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+      name = excluded.name,
+      category = excluded.category,
+      start_month = excluded.start_month,
+      start_day = excluded.start_day,
+      end_month = excluded.end_month,
+      end_day = excluded.end_day,
+      suggested_code = excluded.suggested_code,
+      suggested_discount = excluded.suggested_discount,
+      target_gamme = excluded.target_gamme,
+      description = excluded.description,
+      enabled = excluded.enabled
+  `).run(
+    id,
+    name,
+    ev.category === 'local' ? 'local' : 'global',
+    Math.min(12, Math.max(1, Number(ev.startMonth) || 1)),
+    Math.min(31, Math.max(1, Number(ev.startDay) || 1)),
+    Math.min(12, Math.max(1, Number(ev.endMonth) || Number(ev.startMonth) || 1)),
+    Math.min(31, Math.max(1, Number(ev.endDay) || Number(ev.startDay) || 1)),
+    String(ev.suggestedCode || '').trim().toUpperCase(),
+    Math.min(80, Math.max(1, Number(ev.suggestedDiscount) || 15)),
+    ['all', 'economique', 'standard', 'luxe'].includes(ev.targetGamme) ? ev.targetGamme : 'all',
+    String(ev.description || '').trim(),
+    ev.enabled === false ? 0 : 1
+  );
+  return getPromoCalendar();
+}
+
+function deletePromoEvent(id) {
+  const res = db.prepare('DELETE FROM promo_calendar WHERE id = ?').run(id);
+  return res.changes > 0;
+}
+
+function rowToPromotion(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    nom_evenement: row.nom_evenement,
+    code_promo: row.code_promo || '',
+    pourcentage_remise: Number(row.pourcentage_remise) || 0,
+    gamme_cible: row.gamme_cible || 'all',
+    date_debut: row.date_debut,
+    date_fin: row.date_fin,
+    actif: Boolean(row.actif),
+    created_by: row.created_by || '',
+    created_at: row.created_at || '',
+  };
+}
+
+function expireOutdatedPromotions() {
+  const now = new Date();
+  const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+    now.getDate()
+  ).padStart(2, '0')}`;
+  db.prepare("UPDATE promotions_actives SET actif = 0 WHERE actif = 1 AND date_fin < ?").run(todayIso);
+}
+
+function getActivePromotions() {
+  expireOutdatedPromotions();
+  return db
+    .prepare('SELECT * FROM promotions_actives WHERE actif = 1 ORDER BY pourcentage_remise DESC, created_at DESC')
+    .all()
+    .map(rowToPromotion)
+    .filter((p) => pricingConfig.isPromotionCurrentlyValid(p));
+}
+
+function getAllPromotions() {
+  expireOutdatedPromotions();
+  return db
+    .prepare('SELECT * FROM promotions_actives ORDER BY actif DESC, created_at DESC')
+    .all()
+    .map(rowToPromotion);
+}
+
+function createPromotion(payload, actorAccount) {
+  const nom = String(payload.nom_evenement || payload.name || '').trim();
+  const pct = Math.round(Number(payload.pourcentage_remise ?? payload.discountPercent ?? 0));
+  const gamme = ['all', 'economique', 'standard', 'luxe'].includes(
+    String(payload.gamme_cible || 'all').toLowerCase()
+  )
+    ? String(payload.gamme_cible || 'all').toLowerCase()
+    : 'all';
+  const now = new Date();
+  const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+    now.getDate()
+  ).padStart(2, '0')}`;
+  const dateDebut = String(payload.date_debut || todayIso).trim();
+  const dateFin = String(payload.date_fin || todayIso).trim();
+  const code = String(payload.code_promo || '').trim().toUpperCase();
+
+  if (!nom) throw createHttpError(400, 'Le nom de la promotion est requis.');
+  if (pct < 1 || pct > 80) {
+    throw createHttpError(400, 'Le pourcentage de remise doit être compris entre 1 % et 80 %.');
+  }
+  if (dateFin < dateDebut) {
+    throw createHttpError(400, 'La date de fin doit être postérieure ou égale à la date de début.');
+  }
+
+  const id = `PROMO-${now.getFullYear()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+  db.prepare(`
+    INSERT INTO promotions_actives (
+      id, nom_evenement, code_promo, pourcentage_remise, gamme_cible, date_debut, date_fin, actif, created_by
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
+  `).run(
+    id,
+    nom,
+    code,
+    pct,
+    gamme,
+    dateDebut,
+    dateFin,
+    (actorAccount && actorAccount.email) || 'admin'
+  );
+
+  return rowToPromotion(db.prepare('SELECT * FROM promotions_actives WHERE id = ?').get(id));
+}
+
+function deactivatePromotion(id) {
+  const res = db.prepare('UPDATE promotions_actives SET actif = 0 WHERE id = ?').run(id);
+  return res.changes > 0;
+}
+
+function deactivateAllPromotions() {
+  const res = db.prepare('UPDATE promotions_actives SET actif = 0 WHERE actif = 1').run();
+  return res.changes;
+}
+
 module.exports = {
   DB_PATH,
   UPLOADS_PUBLIC_DIR,
@@ -1835,6 +2088,16 @@ module.exports = {
   getPricing,
   savePricing,
   resetPricing,
+  getPricingMatrix,
+  savePricingMatrix,
+  getPromoCalendar,
+  upsertPromoEvent,
+  deletePromoEvent,
+  getActivePromotions,
+  getAllPromotions,
+  createPromotion,
+  deactivatePromotion,
+  deactivateAllPromotions,
   computeSimulatorConfig,
   getAllUsers,
   toggleUserStatus,

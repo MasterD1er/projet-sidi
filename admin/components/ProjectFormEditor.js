@@ -321,6 +321,10 @@
           bioclimaticOptions: Array.isArray(proposed.bioclimaticOptions)
             ? [...proposed.bioclimaticOptions]
             : prev.bioclimaticOptions,
+          gamme: proposed.gamme || prev.gamme || 'standard',
+          priceFullPack: Number(proposed.priceFullPack) || prev.priceFullPack,
+          priceCalcOnly: Number(proposed.priceCalcOnly) || prev.priceCalcOnly,
+          priceArchiOnly: Number(proposed.priceArchiOnly) || prev.priceArchiOnly,
         });
 
         // Transfer media to Tab 4 without duplicates and without locking
@@ -379,7 +383,7 @@
 
       setAiModalOpen(false);
       setAiPrefillNotice(
-        '✓ Onglets 1, 2, 3 et 4 pré-remplis par l’Assistant IA. Vous pouvez tout modifier librement avant d’enregistrer.'
+        '✓ Onglets 1, 2, 3, 4 et 6 (tarifs matrice IA) pré-remplis. Vous pouvez tout modifier librement avant d’enregistrer.'
       );
     }
 
@@ -1214,6 +1218,7 @@
             gallery3d: form.gallery3d,
             blueprintFiles: form.blueprintFiles,
           }}
+          currentUser=${currentUser}
           onClose=${() => setAiModalOpen(false)}
           onApplyPrefill=${handleApplyAiPrefill}
         />`}

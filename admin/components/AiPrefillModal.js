@@ -12,6 +12,10 @@
     BIOCLIMATIC_CHOICES,
     CONSTRUCTIVE_SYSTEMS,
     FOUNDATION_TYPES,
+    GAMME_LABELS,
+    DEFAULT_PRICING_MATRIX,
+    computeMatrixPrice,
+    formatUSD,
   } = global.SIDICAM_ADMIN;
 
   const NAME_THEMES = [
@@ -30,7 +34,8 @@
     return decodeURIComponent(base).replace(/^\d+-[a-f0-9]+-/i, '') || base;
   }
 
-  function AiPrefillModal({ existingMedia, onClose, onApplyPrefill }) {
+  function AiPrefillModal({ existingMedia, pricingMatrix, currentUser, onClose, onApplyPrefill }) {
+    const isAdmin = !currentUser || currentUser.role === 'admin';
     const [step, setStep] = useState(1); // 1 = Import & thème | 2 = Revue & édition
     const [dragOver, setDragOver] = useState(false);
     const [uploading, setUploading] = useState(false);
@@ -136,7 +141,22 @@
     }
 
     function updateDraft(field, value) {
-      setDraft((prev) => (prev ? Object.assign({}, prev, { [field]: value }) : prev));
+      setDraft((prev) => {
+        if (!prev) return prev;
+        const next = Object.assign({}, prev, { [field]: value });
+        if (field === 'gamme' || field === 'bedrooms' || field === 'typology') {
+          const mp = computeMatrixPrice(
+            pricingMatrix || DEFAULT_PRICING_MATRIX,
+            next.gamme || 'standard',
+            next.bedrooms,
+            next.typology
+          );
+          next.priceFullPack = mp.priceFullPack;
+          next.priceCalcOnly = mp.priceCalcOnly;
+          next.priceArchiOnly = mp.priceArchiOnly;
+        }
+        return next;
+      });
     }
 
     function toggleBioOption(optId) {
@@ -267,7 +287,60 @@
                   ${statusMsg &&
                   html`<div className="mt-3 text-xs font-semibold text-[#3d879b]">${statusMsg}</div>`}
 
-                  ${stagedFiles.length > 0 &&
+                  <!-- Section 4: Onglet 6 (Matrice de Prix IA) -->
+                <div className="rounded-lg border border-[#3d879b]/35 bg-[#3d879b]/5 p-4 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="font-display text-xs uppercase tracking-wider text-[#042e38] font-bold">
+                      4. Onglet 6 — Tarification IA (Gamme × Capacité)
+                    </div>
+                    <span className="text-[11px] font-semibold text-[#3d879b]">
+                      ${isAdmin
+                        ? 'Admin : grille globale modifiable dans Référentiel Prix'
+                        : 'Tarif conseillé selon la grille Master Design (modifiable librement)'}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                      <label className="block text-xs font-bold text-[#042e38] mb-1">Gamme détectée / choisie</label>
+                      <select
+                        value=${draft.gamme || 'standard'}
+                        onChange=${(e) => updateDraft('gamme', e.target.value)}
+                        className="w-full px-3 py-2 rounded border border-[#042e38]/25 text-sm bg-white"
+                      >
+                        ${Object.keys(GAMME_LABELS).map(
+                          (gk) => html`<option key=${gk} value=${gk}>${GAMME_LABELS[gk]}</option>`
+                        )}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-[#042e38] mb-1">
+                        Pack complet (FCFA) <span className="font-normal text-[#6e695e]">(${formatUSD(draft.priceFullPack || 0)})</span>
+                      </label>
+                      <input
+                        type="number"
+                        step="1000"
+                        value=${draft.priceFullPack || 0}
+                        onInput=${(e) => updateDraft('priceFullPack', Number(e.target.value) || 0)}
+                        className="w-full px-3 py-2 rounded border border-[#042e38]/25 text-sm font-display text-[#042e38] bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-[#042e38] mb-1">
+                        Note seule ~37 % (FCFA) <span className="font-normal text-[#6e695e]">(${formatUSD(draft.priceCalcOnly || 0)})</span>
+                      </label>
+                      <input
+                        type="number"
+                        step="1000"
+                        value=${draft.priceCalcOnly || 0}
+                        onInput=${(e) => updateDraft('priceCalcOnly', Number(e.target.value) || 0)}
+                        className="w-full px-3 py-2 rounded border border-[#042e38]/25 text-sm font-display text-[#042e38] bg-white"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                ${stagedFiles.length > 0 &&
                   html`
                     <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-left">
                       ${stagedFiles.map(
@@ -613,6 +686,59 @@
                           `
                         )}
                       </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Section 4: Onglet 6 (Matrice de Prix IA) -->
+                <div className="rounded-lg border border-[#3d879b]/35 bg-[#3d879b]/5 p-4 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="font-display text-xs uppercase tracking-wider text-[#042e38] font-bold">
+                      4. Onglet 6 — Tarification IA (Gamme × Capacité)
+                    </div>
+                    <span className="text-[11px] font-semibold text-[#3d879b]">
+                      ${isAdmin
+                        ? 'Admin : grille globale modifiable dans Référentiel Prix'
+                        : 'Tarif conseillé selon la grille Master Design (modifiable librement)'}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                      <label className="block text-xs font-bold text-[#042e38] mb-1">Gamme détectée / choisie</label>
+                      <select
+                        value=${draft.gamme || 'standard'}
+                        onChange=${(e) => updateDraft('gamme', e.target.value)}
+                        className="w-full px-3 py-2 rounded border border-[#042e38]/25 text-sm bg-white"
+                      >
+                        ${Object.keys(GAMME_LABELS).map(
+                          (gk) => html`<option key=${gk} value=${gk}>${GAMME_LABELS[gk]}</option>`
+                        )}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-[#042e38] mb-1">
+                        Pack complet (FCFA) <span className="font-normal text-[#6e695e]">(${formatUSD(draft.priceFullPack || 0)})</span>
+                      </label>
+                      <input
+                        type="number"
+                        step="1000"
+                        value=${draft.priceFullPack || 0}
+                        onInput=${(e) => updateDraft('priceFullPack', Number(e.target.value) || 0)}
+                        className="w-full px-3 py-2 rounded border border-[#042e38]/25 text-sm font-display text-[#042e38] bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-[#042e38] mb-1">
+                        Note seule ~37 % (FCFA) <span className="font-normal text-[#6e695e]">(${formatUSD(draft.priceCalcOnly || 0)})</span>
+                      </label>
+                      <input
+                        type="number"
+                        step="1000"
+                        value=${draft.priceCalcOnly || 0}
+                        onInput=${(e) => updateDraft('priceCalcOnly', Number(e.target.value) || 0)}
+                        className="w-full px-3 py-2 rounded border border-[#042e38]/25 text-sm font-display text-[#042e38] bg-white"
+                      />
                     </div>
                   </div>
                 </div>

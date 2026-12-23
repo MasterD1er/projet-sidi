@@ -4,6 +4,7 @@
  * et peut exploiter GEMINI_API_KEY si configurée dans l'environnement.
  */
 const plansData = require('../src/data/plansData');
+const pricingConfig = require('../src/config/pricing');
 
 const THEME_POOLS = {
   fleuves: {
@@ -143,7 +144,19 @@ function classifyFiles(files) {
   return { mainImage, gallery3d, blueprintFiles };
 }
 
-function buildHeuristicSuggestion({ theme, instruction, files }) {
+function detectGamme(text, typology, constructiveSystem, surfaceHabitable) {
+  if (/(^|[^a-zA-ZÀ-ÿ])(luxe|prestige|vip|haut\s*standing|villa\s*de\s*luxe|piscine|r\s*\+?\s*[2345]|immeuble)/i.test(text)) {
+    return 'luxe';
+  }
+  if (/(^|[^a-zA-ZÀ-ÿ])(eco|éco|economique|économique|compact|essentiel|primo|foyer|abordable)/i.test(text) || typology === 'Économique') {
+    return 'economique';
+  }
+  if (surfaceHabitable >= 220 || typology === 'R+1 à R+3') return 'luxe';
+  if (surfaceHabitable <= 85 && constructiveSystem === 'BTC') return 'economique';
+  return 'standard';
+}
+
+function buildHeuristicSuggestion({ theme, instruction, files, pricingMatrix }) {
   const safeFiles = Array.isArray(files) ? files : [];
   const combinedText = [
     String(instruction || ''),
@@ -211,6 +224,8 @@ function buildHeuristicSuggestion({ theme, instruction, files }) {
 
   const nameProposals = buildNameProposals(theme, typology, constructiveSystem, instruction);
   const media = classifyFiles(safeFiles);
+  const gamme = detectGamme(combinedText, typology, constructiveSystem, surfaceHabitable);
+  const matrixPrices = pricingConfig.computeMatrixPrice(pricingMatrix, gamme, bedrooms, typology);
 
   return {
     source: 'heuristic',
@@ -234,6 +249,10 @@ function buildHeuristicSuggestion({ theme, instruction, files }) {
       constructiveSystem,
       foundationType,
       bioclimaticOptions,
+      gamme: matrixPrices.gamme,
+      priceFullPack: matrixPrices.priceFullPack,
+      priceCalcOnly: matrixPrices.priceCalcOnly,
+      priceArchiOnly: matrixPrices.priceArchiOnly,
     },
     media,
   };
@@ -335,17 +354,155 @@ async function tryGeminiEnrichment(baseResult, { theme, instruction, files }) {
   }
 }
 
-async function generateProjectPrefill(payload) {
+async function generateProjectPrefill(payload, pricingMatrix) {
   const input = {
     theme: THEME_POOLS[payload?.theme] ? payload.theme : 'fleuves',
     instruction: String(payload?.instruction || '').trim(),
     files: Array.isArray(payload?.files) ? payload.files : [],
+    pricingMatrix: pricingMatrix || pricingConfig.DEFAULT_PRICING_MATRIX,
   };
   const base = buildHeuristicSuggestion(input);
-  return tryGeminiEnrichment(base, input);
+  const enriched = await tryGeminiEnrichment(base, input);
+  // Ensure matrix pricing stays synchronized with final proposed gamme/bedrooms/typology
+  if (enriched && enriched.proposed) {
+    const mp = pricingConfig.computeMatrixPrice(
+      input.pricingMatrix,
+      enriched.proposed.gamme || base.proposed.gamme,
+      enriched.proposed.bedrooms,
+      enriched.proposed.typology
+    );
+    enriched.proposed.gamme = mp.gamme;
+    enriched.proposed.priceFullPack = mp.priceFullPack;
+    enriched.proposed.priceCalcOnly = mp.priceCalcOnly;
+    enriched.proposed.priceArchiOnly = mp.priceArchiOnly;
+  }
+  return enriched;
+}
+
+const MONTHS_FR = {
+  janvier: 1, janv: 1, jan: 1,
+  fevrier: 2, février: 2, fev: 2, fév: 2,
+  mars: 3, mar: 3,
+  avril: 4, avr: 4,
+  mai: 5,
+  juin: 6,
+  juillet: 7, juil: 7,
+  aout: 8, août: 8,
+  septembre: 9, sept: 9, sep: 9,
+  octobre: 10, oct: 10,
+  novembre: 11, nov: 11,
+  decembre: 12, décembre: 12, dec: 12, déc: 12,
+};
+
+function parsePromotionCommand(commandText, projects) {
+  const raw = String(commandText || '').trim();
+  const low = raw.toLowerCase();
+  const list = Array.isArray(projects) ? projects : [];
+
+  if (/\b(d[ée]sactiv|annul|stop|retir|revenir\s+aux\s+prix\s+normaux)\b/i.test(low)) {
+    return {
+      action: 'deactivate',
+      summary: 'Désactiver toutes les promotions actives et revenir aux tarifs d’origine.',
+      affectedCount: list.filter((p) => p.status === 'publie').length,
+    };
+  }
+
+  // Extract discount percentage (e.g., "20 %", "-15%", "baisse de 25%")
+  const pctMatch = raw.match(/(?:-|de\s+|à\s+)?(\d{1,2})\s*%/i) || raw.match(/\b(\d{1,2})\s*pour\s*cent/i);
+  const pourcentage_remise = pctMatch ? Math.min(80, Math.max(1, Number(pctMatch[1]))) : 15;
+
+  // Target gamme
+  let gamme_cible = 'all';
+  if (/\b(gamme\s*)?([ée]conomique|essentiel)\b/i.test(low)) gamme_cible = 'economique';
+  else if (/\b(gamme\s*)?(standard|confort)\b/i.test(low)) gamme_cible = 'standard';
+  else if (/\b(gamme\s*)?(luxe|vip|prestige)\b/i.test(low)) gamme_cible = 'luxe';
+
+  // Event name
+  let nom_evenement = 'Campagne Promotionnelle SIDI-CAM';
+  let code_promo = `PROMO${pourcentage_remise}`;
+  if (/black\s*friday/i.test(low)) {
+    nom_evenement = 'Black Friday';
+    code_promo = `BF${pourcentage_remise}`;
+  } else if (/prime\s*days?/i.test(low)) {
+    nom_evenement = 'Prime Days';
+    code_promo = `PRIME${pourcentage_remise}`;
+  } else if (/no[ëe]l|fin\s*d['’]ann[ée]e/i.test(low)) {
+    nom_evenement = 'Fêtes de Fin d’Année / Noël';
+    code_promo = `NOEL${pourcentage_remise}`;
+  } else if (/jeunesse|11\s*f[ée]v/i.test(low)) {
+    nom_evenement = 'Fête de la Jeunesse';
+    code_promo = `JEUNE${pourcentage_remise}`;
+  } else if (/20\s*mai|f[êe]te\s*nationale/i.test(low)) {
+    nom_evenement = 'Fête Nationale (20 mai)';
+    code_promo = `CAM${pourcentage_remise}`;
+  } else if (/saint[\s-]*valentin/i.test(low)) {
+    nom_evenement = 'Saint-Valentin';
+    code_promo = `COUPLE${pourcentage_remise}`;
+  } else if (/rentr[ée]e/i.test(low)) {
+    nom_evenement = 'Rentrée Architecturale';
+    code_promo = `RENTREE${pourcentage_remise}`;
+  } else if (/saison\s*s[èe]che/i.test(low)) {
+    nom_evenement = 'Lancement Saison Sèche';
+    code_promo = `CHANTIER${pourcentage_remise}`;
+  } else {
+    const pourMatch = raw.match(/pour\s+(?:le|la|les|l['’])?\s*([A-Za-zÀ-ÿ0-9\s-]{3,40}?)(?:\s+du\s+|\s+jusqu|$)/i);
+    if (pourMatch && pourMatch[1]) {
+      nom_evenement = pourMatch[1].trim();
+    }
+  }
+
+  // Date range extraction: "du 25 au 30 novembre" or "du 10 juillet au 16 juillet"
+  const now = new Date();
+  const year = now.getFullYear();
+  const pad = (n) => String(n).padStart(2, '0');
+  let date_debut = `${year}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const endDefault = new Date(now.getTime() + 7 * 24 * 3600 * 1000);
+  let date_fin = `${endDefault.getFullYear()}-${pad(endDefault.getMonth() + 1)}-${pad(endDefault.getDate())}`;
+
+  const sameMonthRange = raw.match(/du\s+(\d{1,2})\s+au\s+(\d{1,2})\s+([a-zA-Zéûôîàç]+)/i);
+  const crossMonthRange = raw.match(/du\s+(\d{1,2})\s+([a-zA-Zéûôîàç]+)\s+au\s+(\d{1,2})\s+([a-zA-Zéûôîàç]+)/i);
+
+  if (crossMonthRange) {
+    const m1 = MONTHS_FR[crossMonthRange[2].toLowerCase()];
+    const m2 = MONTHS_FR[crossMonthRange[4].toLowerCase()];
+    if (m1 && m2) {
+      date_debut = `${year}-${pad(m1)}-${pad(Number(crossMonthRange[1]))}`;
+      date_fin = `${year}-${pad(m2)}-${pad(Number(crossMonthRange[3]))}`;
+    }
+  } else if (sameMonthRange) {
+    const m = MONTHS_FR[sameMonthRange[3].toLowerCase()];
+    if (m) {
+      date_debut = `${year}-${pad(m)}-${pad(Number(sameMonthRange[1]))}`;
+      date_fin = `${year}-${pad(m)}-${pad(Number(sameMonthRange[2]))}`;
+    }
+  }
+
+  const published = list.filter((p) => p.status === 'publie');
+  const affectedCount = published.filter((p) => {
+    if (gamme_cible === 'all') return true;
+    return pricingConfig.classifyPlanGamme(p) === gamme_cible;
+  }).length;
+
+  const gammeText =
+    gamme_cible === 'all'
+      ? 'tout le catalogue publié'
+      : `la gamme ${pricingConfig.GAMME_LABELS[gamme_cible] || gamme_cible}`;
+
+  return {
+    action: 'apply',
+    nom_evenement,
+    code_promo,
+    pourcentage_remise,
+    gamme_cible,
+    date_debut,
+    date_fin,
+    affectedCount,
+    summary: `Appliquer -${pourcentage_remise} % sur ${affectedCount} plan(s) (${gammeText}) pour « ${nom_evenement} » du ${date_debut} au ${date_fin}.`,
+  };
 }
 
 module.exports = {
   THEME_POOLS,
   generateProjectPrefill,
+  parsePromotionCommand,
 };

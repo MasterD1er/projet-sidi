@@ -833,6 +833,7 @@
       price: proj.priceFullPack,
       priceArchiOnly: proj.priceArchiOnly || 0,
       priceCalcOnly: proj.priceCalcOnly || 0,
+      gamme: proj.gamme || pricingConfig.classifyPlanGamme(proj),
       pack: meta.pack || {
         fr: 'Plans archi + Structure + DQE',
         en: 'Arch Plans + Structure + BOQ',
