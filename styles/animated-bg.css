@@ -15,11 +15,10 @@ body.has-sidi-bg {
 body.has-sidi-bg .hero-section {
   background: linear-gradient(
     115deg,
-    rgba(4, 46, 56, 0.92) 0%,
-    rgba(4, 46, 56, 0.80) 55%,
-    rgba(4, 46, 56, 0.66) 100%
+    rgba(4, 46, 56, 0.62) 0%,
+    rgba(4, 46, 56, 0.34) 52%,
+    rgba(4, 46, 56, 0.16) 100%
   );
-  backdrop-filter: blur(2px);
 }
 
 body.has-sidi-bg .catalog-section {
@@ -147,9 +146,9 @@ body.has-sidi-bg .pro-section {
   inset: 0;
   background: linear-gradient(
     180deg,
-    rgba(4, 46, 56, 0.56) 0%,
-    rgba(4, 46, 56, 0.70) 55%,
-    rgba(4, 46, 56, 0.86) 100%
+    rgba(4, 46, 56, 0.32) 0%,
+    rgba(4, 46, 56, 0.45) 55%,
+    rgba(4, 46, 56, 0.64) 100%
   );
 }
 
