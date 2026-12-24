@@ -4,7 +4,7 @@
     "enabled": true,
     "slideIntervalMs": 6500,
     "fadeDurationMs": 1400,
-    "maxSlidesOnLowBandwidth": 2,
+    "maxSlidesOnLowBandwidth": 5,
     "overlayScrimColor": "#042e38",
     "overlayScrimOpacity": 0.72,
     "showDecorativeGrid": true,

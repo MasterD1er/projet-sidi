@@ -12,7 +12,7 @@
     animatedBackground: {
       enabled: true,
       slideIntervalMs: 6500,
-      maxSlidesOnLowBandwidth: 2,
+      maxSlidesOnLowBandwidth: 5,
       showDecorativeGrid: true,
       showReticle: true,
       slides: [
@@ -76,8 +76,8 @@
     const img = document.createElement('img');
     img.alt = slide.alt || '';
     img.decoding = 'async';
-    img.loading = isFirst ? 'eager' : 'lazy';
-    img.fetchPriority = 'low';
+    img.loading = 'eager';
+    img.fetchPriority = isFirst ? 'auto' : 'low';
     if (srcMobile && srcDesktop && srcMobile !== srcDesktop) {
       img.srcset = `${srcMobile} 640w, ${srcDesktop} 1280w`;
       img.sizes = '100vw';
@@ -121,7 +121,7 @@
       if (allSlides.length === 0) return null;
 
       const lowBw = isLowBandwidthOrMobile();
-      const maxLow = Number(bgCfg.maxSlidesOnLowBandwidth) || 2;
+      const maxLow = Number(bgCfg.maxSlidesOnLowBandwidth) || allSlides.length;
       slides = lowBw ? allSlides.slice(0, maxLow) : allSlides;
 
       layerEl = document.createElement('div');
