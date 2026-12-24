@@ -20,6 +20,8 @@
     FOUNDATION_TYPES,
     DELIVERABLE_LABELS,
     ENGINEERS_ONIGC,
+    estimateKeyMaterials,
+    DEFAULT_MATERIALS_RATIOS,
   } = global.SIDICAM_ADMIN;
 
   const TABS = [
@@ -217,7 +219,7 @@
     `;
   }
 
-  function ProjectFormEditor({ initialProject, validators, currentUser, onSave, onCancel, onPreview }) {
+  function ProjectFormEditor({ initialProject, validators, materialsRatios, currentUser, onSave, onCancel, onPreview }) {
     const [activeTab, setActiveTab] = useState(1);
     const [form, setForm] = useState(() => JSON.parse(JSON.stringify(initialProject)));
     const [badgeInput, setBadgeInput] = useState('');
@@ -275,7 +277,30 @@
     function updateDqeQty(key, val) {
       setForm((prev) => ({
         ...prev,
+        dqeSource: 'manual',
         dqeQuantities: { ...prev.dqeQuantities, [key]: Number(val) || 0 },
+      }));
+    }
+
+    function handleEstimateMaterialsAuto() {
+      if (typeof estimateKeyMaterials !== 'function') return;
+      const est = estimateKeyMaterials(
+        {
+          surfaceHabitable: form.surfaceHabitable,
+          surfaceAnnexe: form.surfaceAnnexe,
+          length: form.length,
+          width: form.width,
+          typologie: form.typology,
+          systeme: form.constructiveSystem,
+          sallesDeau: form.bathrooms,
+          suitesParentales: form.suites,
+        },
+        materialsRatios || DEFAULT_MATERIALS_RATIOS
+      );
+      setForm((prev) => ({
+        ...prev,
+        dqeSource: 'ratio_auto',
+        dqeQuantities: Object.assign({}, prev.dqeQuantities || {}, est),
       }));
     }
 
@@ -326,6 +351,33 @@
           priceCalcOnly: Number(proposed.priceCalcOnly) || prev.priceCalcOnly,
           priceArchiOnly: Number(proposed.priceArchiOnly) || prev.priceArchiOnly,
         });
+
+        // Priority: explicit DQE AI extraction if provided, otherwise instant parametric ratios
+        if (proposed.dqeSource === 'dqe_ai' && proposed.dqeQuantities) {
+          next.dqeQuantities = {
+            cementBags: Number(proposed.dqeQuantities.cementBags) || prev.dqeQuantities.cementBags || 0,
+            steelKg: Number(proposed.dqeQuantities.steelKg) || prev.dqeQuantities.steelKg || 0,
+            blocksCount: Number(proposed.dqeQuantities.blocksCount) || prev.dqeQuantities.blocksCount || 0,
+            timberM3: Number(proposed.dqeQuantities.timberM3) || prev.dqeQuantities.timberM3 || 0,
+          };
+          next.dqeSource = 'dqe_ai';
+        } else if (typeof estimateKeyMaterials === 'function') {
+          const est = estimateKeyMaterials(
+            {
+              surfaceHabitable: next.surfaceHabitable,
+              surfaceAnnexe: next.surfaceAnnexe,
+              length: next.length,
+              width: next.width,
+              typologie: next.typology,
+              systeme: next.constructiveSystem,
+              sallesDeau: next.bathrooms,
+              suitesParentales: next.suites,
+            },
+            materialsRatios || DEFAULT_MATERIALS_RATIOS
+          );
+          next.dqeQuantities = Object.assign({}, prev.dqeQuantities || {}, est);
+          next.dqeSource = 'ratio_auto';
+        }
 
         // Transfer media to Tab 4 without duplicates and without locking
         const isDefaultImg = !prev.mainImage || prev.mainImage === 'assets/plans/plan-mfoundi-btc.jpg';
@@ -1090,9 +1142,35 @@
                   </div>
                 </div>
 
-                <div className="p-4 rounded-md bg-[#f4f6f8] border border-[#042e38]/12">
-                  <div className="text-xs font-bold text-[#042e38] mb-3">
-                    Quantités matériaux clés (alimentent le simulateur client)
+                <div className="p-4 rounded-md bg-[#f4f6f8] border border-[#042e38]/12 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-bold text-[#042e38]">
+                        Quantités matériaux clés (alimentent le simulateur client)
+                      </span>
+                      <span
+                        className=${`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                          form.dqeSource === 'ratio_auto'
+                            ? 'bg-[#3d879b] text-white'
+                            : form.dqeSource === 'dqe_ai'
+                            ? 'bg-[#042e38] text-white'
+                            : 'bg-[#042e38]/10 text-[#042e38]'
+                        }`}
+                      >
+                        ${form.dqeSource === 'ratio_auto'
+                          ? 'Ratio auto'
+                          : form.dqeSource === 'dqe_ai'
+                          ? 'DQE IA'
+                          : 'Manuel'}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick=${handleEstimateMaterialsAuto}
+                      className="px-3 py-1.5 rounded bg-[#3d879b] text-white text-[11px] font-semibold hover:bg-[#042e38] transition"
+                    >
+                      ⚡ Estimer automatiquement (d'après onglets 2 &amp; 3)
+                    </button>
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
@@ -1129,6 +1207,79 @@
                         step="0.5"
                         value=${form.dqeQuantities.timberM3}
                         onInput=${(e) => updateDqeQty('timberM3', e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded border border-[#042e38]/20 bg-white text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[#6e695e] mb-1">Sable (m³)</label>
+                      <input
+                        type="number"
+                        step="0.5"
+                        value=${form.dqeQuantities.sable_m3 ?? ''}
+                        placeholder="Auto"
+                        onInput=${(e) => updateDqeQty('sable_m3', e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded border border-[#042e38]/20 bg-white text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[#6e695e] mb-1">Gravier (m³)</label>
+                      <input
+                        type="number"
+                        step="0.5"
+                        value=${form.dqeQuantities.gravier_m3 ?? ''}
+                        placeholder="Auto"
+                        onInput=${(e) => updateDqeQty('gravier_m3', e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded border border-[#042e38]/20 bg-white text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[#6e695e] mb-1">Toiture (m²)</label>
+                      <input
+                        type="number"
+                        step="0.5"
+                        value=${form.dqeQuantities.toiture_m2 ?? ''}
+                        placeholder="Auto"
+                        onInput=${(e) => updateDqeQty('toiture_m2', e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded border border-[#042e38]/20 bg-white text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[#6e695e] mb-1">Carrelage (m²)</label>
+                      <input
+                        type="number"
+                        value=${form.dqeQuantities.carrelage_m2 ?? ''}
+                        placeholder="Auto"
+                        onInput=${(e) => updateDqeQty('carrelage_m2', e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded border border-[#042e38]/20 bg-white text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[#6e695e] mb-1">Peinture (pots 25 kg)</label>
+                      <input
+                        type="number"
+                        value=${form.dqeQuantities.peinture_pots_25kg ?? ''}
+                        placeholder="Auto"
+                        onInput=${(e) => updateDqeQty('peinture_pots_25kg', e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded border border-[#042e38]/20 bg-white text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[#6e695e] mb-1">Points électriques</label>
+                      <input
+                        type="number"
+                        value=${form.dqeQuantities.points_electriques ?? ''}
+                        placeholder="Auto"
+                        onInput=${(e) => updateDqeQty('points_electriques', e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded border border-[#042e38]/20 bg-white text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[#6e695e] mb-1">Kits plomberie / sanitaires</label>
+                      <input
+                        type="number"
+                        value=${form.dqeQuantities.kits_plomberie_sanitaires ?? ''}
+                        placeholder="Auto"
+                        onInput=${(e) => updateDqeQty('kits_plomberie_sanitaires', e.target.value)}
                         className="w-full px-2.5 py-1.5 rounded border border-[#042e38]/20 bg-white text-sm"
                       />
                     </div>

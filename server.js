@@ -707,6 +707,7 @@ async function handleApi(req, res, urlObj) {
         payments: isMairie ? [] : store.getAllPayments(),
         pricing: isMairie ? null : store.getPricing(),
         pricingMatrix: isMairie ? null : store.getPricingMatrix(),
+        materialsRatios: isMairie ? null : store.getMaterialsRatios(),
         activePromotions: store.getActivePromotions(),
         promotions: isAdmin ? store.getAllPromotions() : [],
         promoCalendar: isAdmin ? store.getPromoCalendar() : [],
@@ -789,6 +790,18 @@ async function handleApi(req, res, urlObj) {
       const body = await readJsonBody(req);
       const matrix = store.savePricingMatrix(body);
       return sendJson(res, 200, { pricingMatrix: matrix }, null, req);
+    }
+
+    if (method === 'GET' && pathname === '/api/materials-ratios') {
+      if (!requireStaff(req, res, ['admin', 'engineer', 'onac'])) return;
+      return sendJson(res, 200, { materialsRatios: store.getMaterialsRatios() }, null, req);
+    }
+
+    if (method === 'PUT' && pathname === '/api/materials-ratios') {
+      if (!requireStaff(req, res, ['admin'])) return;
+      const body = await readJsonBody(req);
+      const materialsRatios = store.saveMaterialsRatios(body);
+      return sendJson(res, 200, { materialsRatios }, null, req);
     }
 
     if (method === 'GET' && pathname === '/api/promo-calendar') {

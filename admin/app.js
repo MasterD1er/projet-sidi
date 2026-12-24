@@ -67,6 +67,7 @@
     const [payments, setPayments] = useState([]);
     const [pricing, setPricing] = useState(INITIAL_PRICING);
     const [pricingMatrix, setPricingMatrix] = useState(global.SIDICAM_ADMIN.DEFAULT_PRICING_MATRIX);
+    const [materialsRatios, setMaterialsRatios] = useState(global.SIDICAM_ADMIN.DEFAULT_MATERIALS_RATIOS);
     const [promotions, setPromotions] = useState([]);
     const [activePromotions, setActivePromotions] = useState([]);
     const [promoCalendar, setPromoCalendar] = useState([]);
@@ -102,6 +103,7 @@
         setPayments(data.payments || []);
         setPricing(data.pricing || INITIAL_PRICING);
         if (data.pricingMatrix) setPricingMatrix(data.pricingMatrix);
+        if (data.materialsRatios) setMaterialsRatios(data.materialsRatios);
         setActivePromotions(data.activePromotions || []);
         setPromotions(data.promotions || []);
         setPromoCalendar(data.promoCalendar || []);
@@ -418,6 +420,20 @@
       }
     }
 
+    async function handleSaveMaterialsRatios(nextRatios) {
+      try {
+        const data = await apiRequest('/api/materials-ratios', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(nextRatios),
+        });
+        if (data.materialsRatios) setMaterialsRatios(data.materialsRatios);
+        notify('Ratios paramétriques matériaux enregistrés dans SQLite.');
+      } catch (err) {
+        notify('Erreur ratios matériaux : ' + err.message);
+      }
+    }
+
     async function handleCreatePromotion(payload) {
       try {
         const data = await apiRequest('/api/promotions', {
@@ -614,6 +630,7 @@
             html`<${ProjectsView}
               projects=${projects}
               validators=${validators}
+              materialsRatios=${materialsRatios}
               currentUser=${currentUser}
               editingProject=${editingProject}
               onStartEdit=${(proj) => setEditingProject(proj)}
@@ -637,9 +654,11 @@
             html`<${PricingView}
               pricing=${pricing}
               pricingMatrix=${pricingMatrix}
+              materialsRatios=${materialsRatios}
               onUpdateMaterial=${handleUpdateMaterial}
               onUpdateZone=${handleUpdateZone}
               onSavePricingMatrix=${handleSavePricingMatrix}
+              onSaveMaterialsRatios=${handleSaveMaterialsRatios}
               onResetPricing=${handleResetPricing}
             />`}
 

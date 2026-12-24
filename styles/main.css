@@ -437,9 +437,9 @@ h3,
   font-size: 0.84rem;
   letter-spacing: 0.14em;
   color: var(--md-white);
-  background-color: rgba(61, 135, 155, 0.35);
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  padding: 5px 12px;
+  background-color: rgba(61, 135, 155, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  padding: 6px 14px;
   border-radius: var(--radius-sm);
   margin-bottom: 18px;
 }
@@ -450,12 +450,14 @@ h3,
   line-height: 1.08;
   text-transform: uppercase;
   color: var(--md-white);
+  text-shadow: 0 2px 14px rgba(4, 46, 56, 0.55);
 }
 
 .hero-lead {
   margin: 0 0 26px;
   font-size: 1.08rem;
-  color: rgba(255, 255, 255, 0.88);
+  color: rgba(255, 255, 255, 0.95);
+  text-shadow: 0 1px 8px rgba(4, 46, 56, 0.45);
   max-width: 640px;
 }
 
@@ -472,10 +474,11 @@ h3,
   gap: 7px;
   padding: 6px 12px;
   border-radius: var(--radius-pill);
-  background-color: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  background-color: rgba(4, 46, 56, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.35);
   font-size: 0.84rem;
   font-weight: 500;
+  color: var(--md-white);
 }
 
 .hero-ctas {
@@ -502,7 +505,7 @@ h3,
 
 .hero-stat-label {
   font-size: 0.82rem;
-  color: rgba(255, 255, 255, 0.75);
+  color: rgba(255, 255, 255, 0.88);
   margin-top: 4px;
 }
 
@@ -512,7 +515,7 @@ h3,
   color: var(--md-surface-dark);
   border-radius: var(--radius-lg);
   padding: 26px;
-  box-shadow: var(--shadow-lg);
+  box-shadow: 0 20px 44px rgba(4, 46, 56, 0.35);
   border-top: 5px solid var(--md-dark-cyan);
 }
 

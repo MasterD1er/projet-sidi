@@ -189,8 +189,10 @@
             qrLib && typeof qrLib.renderQrSvgString === 'function'
               ? qrLib.renderQrSvgString(receiptVerifyUrl, {
                   size: 96,
+                  level: 'H',
                   darkColor: '#042e38',
                   lightColor: '#ffffff',
+                  showLogo: true,
                   ariaLabel: `QR Code de vérification du reçu ${receiptRef}`,
                 })
               : '';

@@ -638,8 +638,10 @@
           : qrLib.buildVerifyUrl(data.qrCodeId, window.location.origin, order ? order.id : '');
         const qrSvg = qrLib.renderQrSvgString(canonicalUrl, {
           size: 168,
+          level: 'H',
           darkColor: '#042e38',
           lightColor: '#ffffff',
+          showLogo: true,
           ariaLabel: `QR Code ${receipt ? receipt.receiptNumber : data.qrCodeId}`,
         });
 
@@ -801,6 +803,9 @@
                   <div class="cert-qr-caption">
                     QR Code ISO scannable par smartphone · ${esc(MODULE_NAMES.municipalityVerifier)}
                   </div>
+                  <button type="button" id="downloadCertQrBtn" class="btn btn-outline btn-sm no-print" style="margin-top:8px;width:100%;font-size:0.74rem;">
+                    ⬇ Télécharger le QR Code (PNG)
+                  </button>
                 </aside>
               </div>
 
@@ -928,6 +933,12 @@
         `;
 
         document.getElementById('printCertBtn')?.addEventListener('click', () => window.print());
+        document.getElementById('downloadCertQrBtn')?.addEventListener('click', async () => {
+          const fileName = `${(data.qrCodeId || proj.id || 'sidicam')}-QR.png`;
+          if (qrLib && typeof qrLib.downloadQrPng === 'function') {
+            await qrLib.downloadQrPng(canonicalUrl, fileName, { size: 512 });
+          }
+        });
         document.getElementById('copyVerifyLinkBtn')?.addEventListener('click', async (e) => {
           const btn = e.currentTarget;
           try {

@@ -14,7 +14,7 @@
     getValidationBadgeLabel,
   } = global.SIDICAM_ADMIN;
 
-  function ProjectsView({ projects, validators, currentUser, editingProject, onStartEdit, onCancelEdit, onSaveProject }) {
+  function ProjectsView({ projects, validators, materialsRatios, currentUser, editingProject, onStartEdit, onCancelEdit, onSaveProject }) {
     const [search, setSearch] = useState('');
     const [typFilter, setTypFilter] = useState('all');
     const [statusFilter, setStatusFilter] = useState('all');
@@ -173,6 +173,7 @@
                 validators=${validators}
                 currentUser=${currentUser}
                 onSave=${onSaveProject}
+                materialsRatios=${materialsRatios}
                 onCancel=${onCancelEdit}
                 onPreview=${(proj) => setPreviewProject(proj)}
               />

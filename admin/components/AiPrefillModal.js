@@ -272,7 +272,7 @@
                       ${uploading ? 'Téléversement en cours...' : 'Parcourir les fichiers'}
                       <input
                         type="file"
-                        accept="image/*,.pdf,.dwg,.dxf"
+                        accept="image/*,.pdf,.dwg,.dxf,.xlsx,.xls,.csv"
                         multiple
                         disabled=${uploading}
                         className="hidden"

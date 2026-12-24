@@ -9,6 +9,7 @@
   const html = global.htm.bind(global.React.createElement);
   const pricing = global.SIDICAM_PRICING;
   const plansData = global.SIDICAM_PLANS_DATA;
+  const ratiosLib = global.SIDICAM_MATERIALS_RATIOS || {};
 
   if (!pricing || !plansData) {
     throw new Error('SIDI-CAM Admin: src/config/pricing.js et src/data/plansData.js doivent être chargés avant admin/data.js.');
@@ -78,6 +79,11 @@
     DEFAULT_PRICING_MATRIX: pricing.DEFAULT_PRICING_MATRIX,
     computeMatrixPrice: pricing.computeMatrixPrice,
     classifyPlanGamme: pricing.classifyPlanGamme,
+    CONSTRUCTIVE_SYSTEM_KEYS: ratiosLib.SYSTEM_RATIO_KEYS || [],
+    DEFAULT_MATERIALS_RATIOS: ratiosLib.MATERIAL_RATIOS_PER_M2
+      ? { bySystem: ratiosLib.MATERIAL_RATIOS_PER_M2 }
+      : null,
+    estimateKeyMaterials: ratiosLib.estimateKeyMaterials || null,
     INITIAL_USERS: plansData.SEED_USERS,
     createBlankProject: plansData.createBlankProject,
     getValidationBadgeLabel: plansData.getValidationBadgeLabel,

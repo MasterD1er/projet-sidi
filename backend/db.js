@@ -9,6 +9,7 @@ const crypto = require('crypto');
 const { DatabaseSync } = require('node:sqlite');
 const auth = require('./auth');
 const pricingConfig = require('../src/config/pricing');
+const materialsRatiosConfig = require('../materials-ratios');
 const plansData = require('../src/data/plansData');
 
 const {
@@ -265,7 +266,18 @@ function initSchema() {
       created_by TEXT DEFAULT '',
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS materials_ratios (
+      system_key TEXT PRIMARY KEY,
+      ratios_json TEXT NOT NULL DEFAULT '{}'
+    );
   `);
+
+  // Safe schema migration for materials_ratios if created with older columns
+  const mrCols = db.prepare('PRAGMA table_info(materials_ratios)').all().map((c) => c.name);
+  if (!mrCols.includes('ratios_json')) {
+    db.exec('DROP TABLE IF EXISTS materials_ratios; CREATE TABLE materials_ratios (system_key TEXT PRIMARY KEY, ratios_json TEXT NOT NULL DEFAULT \'{}\');');
+  }
 
   // Safe schema migration for existing SQLite databases
   const staffCols = db.prepare('PRAGMA table_info(staff_accounts)').all().map((c) => c.name);
@@ -329,6 +341,7 @@ function rowToProject(row) {
       pricingConfig.computeFormulaPrice({ priceFullPack: Number(row.price_full_pack) || 0 }, 'archi'),
     priceCalcOnly: Number(row.price_calc_only) || 0,
     dqeQuantities: safeJson(row.dqe_quantities_json, { cementBags: 0, steelKg: 0, blocksCount: 0, timberM3: 0 }),
+    dqeSource: frontMeta.dqeSource || 'manual',
     flexOptions: safeJson(row.flex_options_json, {}),
     popularRank: Number(row.popular_rank) || 99,
     gamme: frontMeta.gamme || pricingConfig.classifyPlanGamme({
@@ -356,6 +369,9 @@ function upsertProject(proj) {
   }
   if (typeof proj.gamme === 'string' && ['economique', 'standard', 'luxe'].includes(proj.gamme)) {
     mergedFrontMeta.gamme = proj.gamme;
+  }
+  if (typeof proj.dqeSource === 'string' && ['ratio_auto', 'dqe_ai', 'manual'].includes(proj.dqeSource)) {
+    mergedFrontMeta.dqeSource = proj.dqeSource;
   }
   // Keep dominantMaterial synced if user changed constructiveSystem in admin
   if (existing && proj.constructiveSystem && !proj.frontMeta) {
@@ -1790,6 +1806,12 @@ function seedIfEmpty() {
     savePricingMatrix(pricingConfig.DEFAULT_PRICING_MATRIX);
   }
 
+  // Semer les ratios paramétriques matériaux par défaut si vide
+  const ratiosCount = db.prepare('SELECT COUNT(*) AS c FROM materials_ratios').get().c;
+  if (ratiosCount === 0) {
+    saveMaterialsRatios({ bySystem: materialsRatiosConfig.MATERIAL_RATIOS_PER_M2 });
+  }
+
   // Semer le calendrier promotionnel annuel si vide
   const calCount = db.prepare('SELECT COUNT(*) AS c FROM promo_calendar').get().c;
   if (calCount === 0) {
@@ -2056,6 +2078,40 @@ function deactivateAllPromotions() {
   return res.changes;
 }
 
+function getMaterialsRatios() {
+  const rows = db.prepare('SELECT * FROM materials_ratios').all();
+  const def = materialsRatiosConfig.MATERIAL_RATIOS_PER_M2;
+  const bySystem = JSON.parse(JSON.stringify(def));
+  if (!rows || rows.length === 0) return { bySystem };
+
+  rows.forEach((r) => {
+    if (bySystem[r.system_key]) {
+      const parsed = safeJson(r.ratios_json, {});
+      bySystem[r.system_key] = Object.assign({}, bySystem[r.system_key], parsed);
+    }
+  });
+  return { bySystem };
+}
+
+function saveMaterialsRatios(payload) {
+  const def = materialsRatiosConfig.MATERIAL_RATIOS_PER_M2;
+  const stmt = db.prepare(`
+    INSERT INTO materials_ratios (system_key, ratios_json)
+    VALUES (?, ?)
+    ON CONFLICT(system_key) DO UPDATE SET ratios_json = excluded.ratios_json
+  `);
+  (materialsRatiosConfig.SYSTEM_RATIO_KEYS || ['BTC', 'PARPAINGS', 'BETON_ARME']).forEach((sysKey) => {
+    const incoming = (payload && payload.bySystem && payload.bySystem[sysKey]) || def[sysKey];
+    const clean = Object.assign({}, def[sysKey]);
+    Object.keys(def[sysKey]).forEach((k) => {
+      const n = Number(incoming[k]);
+      if (Number.isFinite(n) && n >= 0) clean[k] = n;
+    });
+    stmt.run(sysKey, JSON.stringify(clean));
+  });
+  return getMaterialsRatios();
+}
+
 module.exports = {
   DB_PATH,
   UPLOADS_PUBLIC_DIR,
@@ -2090,6 +2146,8 @@ module.exports = {
   resetPricing,
   getPricingMatrix,
   savePricingMatrix,
+  getMaterialsRatios,
+  saveMaterialsRatios,
   getPromoCalendar,
   upsertPromoEvent,
   deletePromoEvent,

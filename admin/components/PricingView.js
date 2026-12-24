@@ -15,21 +15,52 @@
     GAMME_LABELS,
     MATRIX_CAPACITIES,
     DEFAULT_PRICING_MATRIX,
+    CONSTRUCTIVE_SYSTEM_KEYS,
+    DEFAULT_MATERIALS_RATIOS,
   } = global.SIDICAM_ADMIN;
 
-  function PricingView({ pricing, pricingMatrix, onUpdateMaterial, onUpdateZone, onSavePricingMatrix, onResetPricing }) {
+  function PricingView({ pricing, pricingMatrix, materialsRatios, onUpdateMaterial, onUpdateZone, onSavePricingMatrix, onSaveMaterialsRatios, onResetPricing }) {
     const cal = SIMULATOR_DEFAULTS.adminCalibration;
     const [sampleSurface, setSampleSurface] = useState(cal.defaultSurface);
     const [matrixDraft, setMatrixDraft] = useState(() =>
       JSON.parse(JSON.stringify(pricingMatrix || DEFAULT_PRICING_MATRIX))
     );
     const [savingMatrix, setSavingMatrix] = useState(false);
+    const [ratiosDraft, setRatiosDraft] = useState(() =>
+      JSON.parse(JSON.stringify(materialsRatios || DEFAULT_MATERIALS_RATIOS))
+    );
+    const [savingRatios, setSavingRatios] = useState(false);
 
     useEffect(() => {
       if (pricingMatrix && pricingMatrix.grid) {
         setMatrixDraft(JSON.parse(JSON.stringify(pricingMatrix)));
       }
     }, [pricingMatrix]);
+
+    useEffect(() => {
+      if (materialsRatios && materialsRatios.bySystem) {
+        setRatiosDraft(JSON.parse(JSON.stringify(materialsRatios)));
+      }
+    }, [materialsRatios]);
+
+    function updateRatioCell(sysKey, field, val) {
+      setRatiosDraft((prev) => {
+        const next = JSON.parse(JSON.stringify(prev));
+        if (!next.bySystem[sysKey]) next.bySystem[sysKey] = {};
+        next.bySystem[sysKey][field] = Number(val) || 0;
+        return next;
+      });
+    }
+
+    async function handleSaveRatiosClick() {
+      if (!onSaveMaterialsRatios) return;
+      setSavingRatios(true);
+      try {
+        await onSaveMaterialsRatios(ratiosDraft);
+      } finally {
+        setSavingRatios(false);
+      }
+    }
 
     function updateMatrixCell(gamme, cap, val) {
       setMatrixDraft((prev) => {
@@ -300,6 +331,124 @@
                     </tr>
                   `
                 )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Parametric Material Ratios (Auto DQE Estimator Tab 6) -->
+        <div className="bg-white rounded-lg border border-[#042e38]/12 shadow-sm overflow-hidden">
+          <div className="px-5 py-4 border-b border-[#042e38]/10 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="font-display text-xs tracking-widest uppercase text-[#3d879b]">
+                RATIOS PARAMÉTRIQUES DQE · ESTIMATION INSTANTANÉE ONGLET 6
+              </div>
+              <h2 className="font-display text-lg text-[#042e38] uppercase mt-0.5">
+                Quantités Matériaux par m² selon Système Constructif
+              </h2>
+              <p className="text-xs text-[#6e695e]">
+                Calcul 100 % côté client sans appel IA : ajuste Ciment, Acier HA, Blocs et Bois de charpente
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                disabled=${savingRatios}
+                onClick=${handleSaveRatiosClick}
+                className="px-4 py-2 rounded bg-[#042e38] text-white text-xs font-semibold hover:bg-[#3d879b] transition disabled:opacity-60"
+              >
+                ${savingRatios ? 'Enregistrement...' : 'Enregistrer les ratios DQE'}
+              </button>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-sm">
+              <thead>
+                <tr className="bg-[#f4f6f8] text-[#6e695e] text-xs uppercase border-b border-[#042e38]/10">
+                  <th className="py-3 px-4">Système</th>
+                  <th className="py-3 px-4">Ciment (sacs/m²)</th>
+                  <th className="py-3 px-4">Acier (kg/m²)</th>
+                  <th className="py-3 px-4">Blocs (/m²)</th>
+                  <th className="py-3 px-4">Sable (m³/m²)</th>
+                  <th className="py-3 px-4">Gravier (m³/m²)</th>
+                  <th className="py-3 px-4">Coeff Toiture</th>
+                  <th className="py-3 px-4">Peinture (L/m²)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#042e38]/10">
+                ${(CONSTRUCTIVE_SYSTEM_KEYS || ['BTC', 'PARPAINGS', 'BETON_ARME']).map((sysKey) => {
+                  const row = (ratiosDraft.bySystem && ratiosDraft.bySystem[sysKey]) || {};
+                  return html`
+                    <tr key=${sysKey} className="hover:bg-[#f4f6f8]/60">
+                      <td className="py-3 px-4 font-bold text-[#042e38]">${sysKey}</td>
+                      <td className="py-3 px-4">
+                        <input
+                          type="number"
+                          step="0.1"
+                          value=${row.ciment_sacs_50kg ?? 0}
+                          onInput=${(e) => updateRatioCell(sysKey, 'ciment_sacs_50kg', e.target.value)}
+                          className="w-20 px-2 py-1 rounded border border-[#042e38]/25 text-xs font-display text-[#042e38]"
+                        />
+                      </td>
+                      <td className="py-3 px-4">
+                        <input
+                          type="number"
+                          step="1"
+                          value=${row.acier_kg ?? 0}
+                          onInput=${(e) => updateRatioCell(sysKey, 'acier_kg', e.target.value)}
+                          className="w-20 px-2 py-1 rounded border border-[#042e38]/25 text-xs font-display text-[#042e38]"
+                        />
+                      </td>
+                      <td className="py-3 px-4">
+                        <input
+                          type="number"
+                          step="0.5"
+                          value=${row.blocs_unites ?? 0}
+                          onInput=${(e) => updateRatioCell(sysKey, 'blocs_unites', e.target.value)}
+                          className="w-20 px-2 py-1 rounded border border-[#042e38]/25 text-xs font-display text-[#042e38]"
+                        />
+                      </td>
+                      <td className="py-3 px-4">
+                        <input
+                          type="number"
+                          step="0.02"
+                          value=${row.sable_m3 ?? 0}
+                          onInput=${(e) => updateRatioCell(sysKey, 'sable_m3', e.target.value)}
+                          className="w-20 px-2 py-1 rounded border border-[#042e38]/25 text-xs font-display text-[#042e38]"
+                        />
+                      </td>
+                      <td className="py-3 px-4">
+                        <input
+                          type="number"
+                          step="0.02"
+                          value=${row.gravier_m3 ?? 0}
+                          onInput=${(e) => updateRatioCell(sysKey, 'gravier_m3', e.target.value)}
+                          className="w-20 px-2 py-1 rounded border border-[#042e38]/25 text-xs font-display text-[#042e38]"
+                        />
+                      </td>
+                      <td className="py-3 px-4">
+                        <input
+                          type="number"
+                          step="0.05"
+                          value=${row.toiture_coeff ?? 1.3}
+                          onInput=${(e) => updateRatioCell(sysKey, 'toiture_coeff', e.target.value)}
+                          className="w-20 px-2 py-1 rounded border border-[#042e38]/25 text-xs font-display text-[#042e38]"
+                        />
+                      </td>
+                      <td className="py-3 px-4">
+                        <input
+                          type="number"
+                          step="0.05"
+                          value=${row.peinture_litres ?? 0.9}
+                          onInput=${(e) => updateRatioCell(sysKey, 'peinture_litres', e.target.value)}
+                          className="w-20 px-2 py-1 rounded border border-[#042e38]/25 text-xs font-display text-[#042e38]"
+                        />
+                      </td>
+                    </tr>
+                  `;
+                })}
               </tbody>
             </table>
           </div>

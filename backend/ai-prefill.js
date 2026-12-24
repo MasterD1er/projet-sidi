@@ -227,6 +227,29 @@ function buildHeuristicSuggestion({ theme, instruction, files, pricingMatrix }) 
   const gamme = detectGamme(combinedText, typology, constructiveSystem, surfaceHabitable);
   const matrixPrices = pricingConfig.computeMatrixPrice(pricingMatrix, gamme, bedrooms, typology);
 
+  // Check if an explicit DQE file or explicit material quantities were provided
+  const hasDqeFile = safeFiles.some(
+    (f) => /\.(xlsx|xls|csv)$/i.test(f.name || '') || /\b(dqe|devis|quantitatif|boq)\b/i.test(f.name || '')
+  );
+  const cimMatch = combinedText.match(/(\d{2,4})\s*(?:sacs?\s*(?:de\s*)?ciment|ciment)/i);
+  const steelMatch = combinedText.match(/(\d{3,5})\s*(?:kg\s*(?:d['’]?\s*)?acier|acier)/i);
+  const blockMatch = combinedText.match(/(\d{3,5})\s*(?:blocs?|btc|parpaings?)/i);
+  const timberMatch = combinedText.match(/(\d+(?:[.,]\d+)?)\s*m[³3]\s*(?:de\s*)?bois/i);
+
+  let dqeQuantities = null;
+  let dqeSource = 'ratio_auto';
+  if (hasDqeFile || cimMatch || steelMatch || blockMatch || timberMatch) {
+    if (cimMatch || steelMatch || blockMatch || timberMatch) {
+      dqeQuantities = {
+        cementBags: cimMatch ? Number(cimMatch[1]) : 0,
+        steelKg: steelMatch ? Number(steelMatch[1]) : 0,
+        blocksCount: blockMatch ? Number(blockMatch[1]) : 0,
+        timberM3: timberMatch ? Number(String(timberMatch[1]).replace(',', '.')) : 0,
+      };
+      dqeSource = 'dqe_ai';
+    }
+  }
+
   return {
     source: 'heuristic',
     nameProposals,
@@ -253,6 +276,8 @@ function buildHeuristicSuggestion({ theme, instruction, files, pricingMatrix }) 
       priceFullPack: matrixPrices.priceFullPack,
       priceCalcOnly: matrixPrices.priceCalcOnly,
       priceArchiOnly: matrixPrices.priceArchiOnly,
+      dqeQuantities,
+      dqeSource,
     },
     media,
   };

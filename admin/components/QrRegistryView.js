@@ -16,6 +16,8 @@
   } = global.SIDICAM_ADMIN;
   const qrLib = global.SIDICAM_QR;
 
+  let qrReactClipCounter = 0;
+
   function QrCodeSvg({ code, orderId, size }) {
     const dim = size || 92;
     const quiet = 4;
@@ -30,7 +32,7 @@
       if (!qrLib || typeof qrLib.generateQrMatrix !== 'function') {
         return { viewSize: 100, pathData: '' };
       }
-      const qr = qrLib.generateQrMatrix(targetUrl, 'M');
+      const qr = qrLib.generateQrMatrix(targetUrl, 'H');
       const paths = [];
       for (let r = 0; r < qr.size; r++) {
         let c = 0;
@@ -48,6 +50,13 @@
       return { viewSize: qr.size + quiet * 2, pathData: paths.join('') };
     }, [targetUrl]);
 
+    const clipId = useMemo(() => `sidiAdminQrLogo_${++qrReactClipCounter}`, []);
+    const center = viewSize / 2;
+    const logoRadius = viewSize * 0.105;
+    const padRadius = logoRadius + viewSize * 0.025;
+    const imgSize = logoRadius * 2.26;
+    const logoHref = (qrLib && qrLib.BRAND_LOGO_URL) || 'public/logo-master-design-3d.jpg';
+
     return html`
       <svg
         viewBox=${`0 0 ${viewSize} ${viewSize}`}
@@ -58,8 +67,23 @@
         shapeRendering="crispEdges"
         className="bg-white border border-[#042e38]/20 rounded shrink-0"
       >
+        <defs>
+          <clipPath id=${clipId}>
+            <circle cx=${center} cy=${center} r=${logoRadius} />
+          </clipPath>
+        </defs>
         <rect width=${viewSize} height=${viewSize} fill="#ffffff" />
         <path d=${pathData} fill="#042e38" />
+        <circle cx=${center} cy=${center} r=${padRadius} fill="#ffffff" />
+        <image
+          href=${logoHref}
+          x=${center - imgSize / 2}
+          y=${center - imgSize / 2}
+          width=${imgSize}
+          height=${imgSize}
+          preserveAspectRatio="xMidYMid slice"
+          clipPath=${`url(#${clipId})`}
+        />
       </svg>
     `;
   }
@@ -346,6 +370,18 @@
                         >
                           🖨️ Imprimer PDF
                         </a>
+                        <button
+                          type="button"
+                          onClick=${() => {
+                            if (qrLib && typeof qrLib.downloadQrPng === 'function') {
+                              const targetUrl = qrLib.buildVerifyUrl(match.qrCodeId, undefined, ord ? ord.id : '');
+                              qrLib.downloadQrPng(targetUrl, `${match.qrCodeId || match.id}-QR.png`, { size: 512 });
+                            }
+                          }}
+                          className="px-3 py-1.5 rounded border border-[#3d879b] bg-white text-[#042e38] text-xs font-semibold hover:bg-[#3d879b] hover:text-white transition"
+                        >
+                          ⬇ Télécharger QR (PNG)
+                        </button>
                       </div>
                     </div>
 

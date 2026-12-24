@@ -15,10 +15,11 @@ body.has-sidi-bg {
 body.has-sidi-bg .hero-section {
   background: linear-gradient(
     115deg,
-    rgba(4, 46, 56, 0.84) 0%,
-    rgba(4, 46, 56, 0.62) 55%,
-    rgba(4, 46, 56, 0.44) 100%
+    rgba(4, 46, 56, 0.92) 0%,
+    rgba(4, 46, 56, 0.80) 55%,
+    rgba(4, 46, 56, 0.66) 100%
   );
+  backdrop-filter: blur(2px);
 }
 
 body.has-sidi-bg .catalog-section {

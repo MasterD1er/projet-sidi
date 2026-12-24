@@ -65,9 +65,24 @@
     return res;
   }
 
-  /* ==================== TABLES ISO/IEC 18004 (V1..V10) ==================== */
+  /* ==================== TABLES ISO/IEC 18004 (V1..V12) ==================== */
   // Format: [dataCodewords, ecPerBlock, g1Blocks, g1DataCW, g2Blocks, g2DataCW]
   const VERSION_SPECS = {
+    H: [
+      null,
+      [9, 17, 1, 9, 0, 0],
+      [16, 28, 1, 16, 0, 0],
+      [26, 22, 2, 13, 0, 0],
+      [36, 16, 4, 9, 0, 0],
+      [46, 22, 2, 11, 2, 12],
+      [60, 28, 4, 15, 0, 0],
+      [66, 26, 4, 13, 1, 14],
+      [86, 26, 4, 14, 2, 15],
+      [100, 24, 4, 12, 4, 13],
+      [122, 28, 6, 15, 2, 16],
+      [140, 24, 3, 12, 8, 13],
+      [158, 28, 7, 14, 4, 15],
+    ],
     M: [
       null,
       [16, 10, 1, 16, 0, 0],
@@ -80,6 +95,8 @@
       [154, 22, 2, 38, 2, 39],
       [182, 22, 3, 36, 2, 37],
       [216, 26, 4, 43, 1, 44],
+      [254, 30, 1, 50, 4, 51],
+      [290, 22, 6, 36, 2, 37],
     ],
     L: [
       null,
@@ -93,6 +110,8 @@
       [194, 24, 2, 97, 0, 0],
       [232, 30, 2, 116, 0, 0],
       [274, 18, 2, 68, 2, 69],
+      [324, 20, 4, 81, 0, 0],
+      [370, 24, 2, 92, 2, 93],
     ],
   };
 
@@ -108,10 +127,13 @@
     [6, 24, 42],
     [6, 26, 46],
     [6, 28, 50],
+    [6, 30, 54],
+    [6, 32, 58],
   ];
 
   // ISO ECC format indicator bits: L=01, M=00, Q=11, H=10
-  const ECC_FORMAT_BITS = { L: 1, M: 0 };
+  const ECC_FORMAT_BITS = { L: 1, M: 0, Q: 3, H: 2 };
+  const BRAND_LOGO_URL = 'public/logo-master-design-3d.jpg';
 
   function toUtf8Bytes(str) {
     if (typeof TextEncoder !== 'undefined') {
@@ -124,12 +146,12 @@
   }
 
   function pickVersionAndLevel(byteLen, preferredLevel) {
-    const level = preferredLevel === 'L' ? 'L' : 'M';
-    const tryOrder = level === 'M' ? ['M', 'L'] : ['L'];
+    const level = preferredLevel === 'L' ? 'L' : preferredLevel === 'M' ? 'M' : 'H';
+    const tryOrder = level === 'H' ? ['H', 'M', 'L'] : level === 'M' ? ['M', 'L'] : ['L'];
     for (let t = 0; t < tryOrder.length; t++) {
       const lv = tryOrder[t];
       const table = VERSION_SPECS[lv];
-      for (let v = 1; v <= 10; v++) {
+      for (let v = 1; v < table.length; v++) {
         const countBits = v <= 9 ? 8 : 16;
         const neededBits = 4 + countBits + byteLen * 8;
         const capacityBits = table[v][0] * 8;
@@ -138,7 +160,7 @@
         }
       }
     }
-    throw new Error('QR payload exceeds supported length (max 271 UTF-8 bytes).');
+    throw new Error('QR payload exceeds supported length (max 367 UTF-8 bytes).');
   }
 
   function encodeDataCodewords(bytes, version, totalDataCW) {
@@ -470,7 +492,7 @@
    */
   function generateQrMatrix(text, preferredLevel) {
     const bytes = toUtf8Bytes(text);
-    const { version, level, spec } = pickVersionAndLevel(bytes.length, preferredLevel || 'M');
+    const { version, level, spec } = pickVersionAndLevel(bytes.length, preferredLevel || 'H');
     const dataCW = encodeDataCodewords(bytes, version, spec[0]);
     const finalCW = interleaveBlocks(dataCW, spec);
     const size = 17 + 4 * version;
@@ -540,17 +562,21 @@
   }
 
   /**
-   * Génère un SVG scannable avec quiet zone (4 modules) et couleur charte #042e38 sur #ffffff.
+   * Génère un SVG scannable avec quiet zone (4 modules), niveau ECC H (~30 %),
+   * couleur charte #042e38 sur #ffffff et logo Master Design centré avec pastille blanche.
    */
+  let svgClipCounter = 0;
   function renderQrSvgString(text, options) {
     const opts = options || {};
     const dim = Number(opts.size) || 140;
     const quiet = opts.quietZone != null ? Number(opts.quietZone) : 4;
     const darkColor = opts.darkColor || '#042e38';
     const lightColor = opts.lightColor || '#ffffff';
+    const showLogo = opts.showLogo !== false;
+    const logoUrl = opts.logoUrl || BRAND_LOGO_URL;
     const ariaLabel = String(opts.ariaLabel || 'QR Code Vérificateur Mairie SIDI-CAM').replace(/"/g, '&quot;');
 
-    const qr = generateQrMatrix(text, opts.level || 'M');
+    const qr = generateQrMatrix(text, opts.level || 'H');
     const viewSize = qr.size + quiet * 2;
     const paths = [];
     for (let r = 0; r < qr.size; r++) {
@@ -567,14 +593,119 @@
       }
     }
 
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${viewSize} ${viewSize}" width="${dim}" height="${dim}" role="img" aria-label="${ariaLabel}" shape-rendering="crispEdges"><rect width="${viewSize}" height="${viewSize}" fill="${lightColor}"/><path d="${paths.join('')}" fill="${darkColor}"/></svg>`;
+    let logoOverlay = '';
+    if (showLogo && logoUrl) {
+      const clipId = `sidiQrLogoClip_${++svgClipCounter}`;
+      const center = viewSize / 2;
+      const logoRadius = viewSize * 0.105; // ~21 % diameter
+      const padRadius = logoRadius + viewSize * 0.025; // crisp white halo (~5 px equiv)
+      const imgSize = logoRadius * 2.26; // slight zoom to match circular badge framing
+      logoOverlay =
+        `<defs><clipPath id="${clipId}"><circle cx="${center}" cy="${center}" r="${logoRadius.toFixed(2)}"/></clipPath></defs>` +
+        `<circle cx="${center}" cy="${center}" r="${padRadius.toFixed(2)}" fill="${lightColor}"/>` +
+        `<image href="${logoUrl}" x="${(center - imgSize / 2).toFixed(2)}" y="${(center - imgSize / 2).toFixed(2)}" width="${imgSize.toFixed(2)}" height="${imgSize.toFixed(2)}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${clipId})"/>`;
+    }
+
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${viewSize} ${viewSize}" width="${dim}" height="${dim}" role="img" aria-label="${ariaLabel}" shape-rendering="crispEdges"><rect width="${viewSize}" height="${viewSize}" fill="${lightColor}"/><path d="${paths.join('')}" fill="${darkColor}"/>${logoOverlay}</svg>`;
+  }
+
+  /**
+   * Dessine le QR Code haute résolution sur <canvas> avec le logo Master Design centré.
+   */
+  function renderQrCanvas(text, options) {
+    const opts = options || {};
+    const sizePx = Number(opts.size) || 512;
+    const quiet = opts.quietZone != null ? Number(opts.quietZone) : 4;
+    const darkColor = opts.darkColor || '#042e38';
+    const lightColor = opts.lightColor || '#ffffff';
+    const logoUrl = opts.logoUrl || BRAND_LOGO_URL;
+    const showLogo = opts.showLogo !== false;
+
+    const qr = generateQrMatrix(text, opts.level || 'H');
+    const totalModules = qr.size + quiet * 2;
+    const canvas = document.createElement('canvas');
+    canvas.width = sizePx;
+    canvas.height = sizePx;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = lightColor;
+    ctx.fillRect(0, 0, sizePx, sizePx);
+
+    const cell = sizePx / totalModules;
+    ctx.fillStyle = darkColor;
+    for (let r = 0; r < qr.size; r++) {
+      for (let c = 0; c < qr.size; c++) {
+        if (!qr.modules[r][c]) continue;
+        const x = Math.floor((c + quiet) * cell);
+        const y = Math.floor((r + quiet) * cell);
+        const w = Math.ceil((c + quiet + 1) * cell) - x;
+        const h = Math.ceil((r + quiet + 1) * cell) - y;
+        ctx.fillRect(x, y, w, h);
+      }
+    }
+
+    if (!showLogo || !logoUrl) {
+      return Promise.resolve(canvas);
+    }
+
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        const cx = sizePx / 2;
+        const cy = sizePx / 2;
+        const logoDiameter = sizePx * 0.21;
+        const logoRadius = logoDiameter / 2;
+        const haloRadius = logoRadius + Math.max(5, Math.round(sizePx * 0.02));
+
+        // White contrast halo
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, haloRadius, 0, Math.PI * 2);
+        ctx.fillStyle = lightColor;
+        ctx.fill();
+        ctx.restore();
+
+        // Circular clipped Master Design logo
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, logoRadius, 0, Math.PI * 2);
+        ctx.closePath();
+        ctx.clip();
+        const drawSize = logoDiameter * 1.13;
+        ctx.drawImage(img, cx - drawSize / 2, cy - drawSize / 2, drawSize, drawSize);
+        ctx.restore();
+
+        resolve(canvas);
+      };
+      img.onerror = () => resolve(canvas);
+      img.src = logoUrl;
+    });
+  }
+
+  /**
+   * Exporte et télécharge le QR Code en PNG haute définition avec logo central fusionné.
+   */
+  async function downloadQrPng(text, filename, options) {
+    const canvas = await renderQrCanvas(text, options);
+    const dataUrl = canvas.toDataURL('image/png');
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = filename || 'sidi-cam-qr.png';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    return dataUrl;
   }
 
   return {
+    BRAND_LOGO_URL,
     generateQrMatrix,
     buildVerifyUrl,
     buildReceiptVerifyUrl,
     renderQrSvgString,
+    renderQrCanvas,
+    downloadQrPng,
     _computeFormatBits: computeFormatBits,
   };
 });
