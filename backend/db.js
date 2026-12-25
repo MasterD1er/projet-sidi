@@ -278,16 +278,19 @@ function initSchema() {
       id TEXT PRIMARY KEY,
       numero_dossier TEXT NOT NULL UNIQUE,
       projet_id TEXT DEFAULT '',
+      order_id TEXT DEFAULT '',
       type_permis TEXT NOT NULL DEFAULT 'implanter',
       mairie_cible TEXT NOT NULL DEFAULT 'Mairie de Yaoundé 5',
       demandeur_nom TEXT NOT NULL DEFAULT '',
       demandeur_contact TEXT DEFAULT '',
       coordonnees_gps TEXT DEFAULT '',
-      statut TEXT NOT NULL DEFAULT 'brouillon',
+      statut TEXT NOT NULL DEFAULT 'a_completer',
       montant_estime_travaux INTEGER NOT NULL DEFAULT 0,
       taxe_estimee_1pct INTEGER NOT NULL DEFAULT 0,
       date_depot TEXT DEFAULT '',
       date_echeance_instruction TEXT DEFAULT '',
+      date_limite_completude TEXT DEFAULT '',
+      delai_completude_jours INTEGER NOT NULL DEFAULT 14,
       qr_code_token TEXT NOT NULL UNIQUE,
       pieces_json TEXT NOT NULL DEFAULT '[]',
       notes TEXT DEFAULT '',
@@ -296,6 +299,18 @@ function initSchema() {
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
   `);
+
+  // Safe schema migration for dossiers_permis
+  const permisCols = db.prepare('PRAGMA table_info(dossiers_permis)').all().map((c) => c.name);
+  if (!permisCols.includes('order_id')) {
+    db.exec("ALTER TABLE dossiers_permis ADD COLUMN order_id TEXT DEFAULT ''");
+  }
+  if (!permisCols.includes('date_limite_completude')) {
+    db.exec("ALTER TABLE dossiers_permis ADD COLUMN date_limite_completude TEXT DEFAULT ''");
+  }
+  if (!permisCols.includes('delai_completude_jours')) {
+    db.exec('ALTER TABLE dossiers_permis ADD COLUMN delai_completude_jours INTEGER NOT NULL DEFAULT 14');
+  }
 
   // Safe schema migration for materials_ratios if created with older columns
   const mrCols = db.prepare('PRAGMA table_info(materials_ratios)').all().map((c) => c.name);
@@ -1728,6 +1743,10 @@ function trackClientOrder(orderId, contact) {
   const order = rowToOrder(row);
   const proj = getProjectById(order.planId);
   const deliverableLinks = buildSignedDeliverablesForOrder(order, proj);
+  const permisRow = db
+    .prepare('SELECT * FROM dossiers_permis WHERE upper(order_id) = ? ORDER BY updated_at DESC LIMIT 1')
+    .get(cleanId);
+  const permisDossier = permisRow ? mapPermisRow(permisRow) : null;
 
   return {
     id: order.id,
@@ -1745,6 +1764,7 @@ function trackClientOrder(orderId, contact) {
     qrCodeId: proj ? proj.qrCodeId : '',
     onigcValidated: proj ? proj.onigcValidated : false,
     deliverables: deliverableLinks,
+    permisDossier,
   };
 }
 
@@ -2140,7 +2160,7 @@ function saveMaterialsRatios(payload) {
    DOSSIERS PERMIS D'IMPLANTER & PERMIS DE BATIR (SQLite unifie)
    ========================================================================== */
 const PERMIS_TYPES = ['implanter', 'batir'];
-const PERMIS_STATUSES = ['brouillon', 'depose', 'en_instruction', 'valide', 'rejete'];
+const PERMIS_STATUSES = ['brouillon', 'a_completer', 'depose', 'en_instruction', 'valide', 'rejete'];
 const PERMIS_PIECE_STATUSES = ['manquant', 'fourni', 'valide'];
 
 const PERMIS_CHECKLIST_TEMPLATES = {
@@ -2222,28 +2242,56 @@ function parseGpsCoords(raw) {
   return null;
 }
 
+function diffDaysIso(targetIso, baseIso) {
+  if (!targetIso || !baseIso) return null;
+  const a = new Date(targetIso.slice(0, 10) + 'T00:00:00Z');
+  const b = new Date(baseIso.slice(0, 10) + 'T00:00:00Z');
+  if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime())) return null;
+  return Math.round((a.getTime() - b.getTime()) / 86400000);
+}
+
 function mapPermisRow(row) {
   if (!row) return null;
   const pieces = normalizePermisPieces(row.type_permis, row.pieces_json);
-  const providedCount = pieces.filter((p) => p.status === 'fourni' || p.status === 'valide').length;
+  const acquiredPieces = pieces.filter((p) => p.status === 'fourni' || p.status === 'valide');
+  const missingPieces = pieces.filter((p) => p.status === 'manquant');
+  const providedCount = acquiredPieces.length;
   const validatedCount = pieces.filter((p) => p.status === 'valide').length;
+  const isComplete = pieces.length > 0 && missingPieces.length === 0;
   const gps = parseGpsCoords(row.coordonnees_gps);
+  const delaiCompletudeJours = Number(row.delai_completude_jours || 14);
+  const createdDay = String(row.created_at || new Date().toISOString()).slice(0, 10);
+  const dateLimiteCompletude =
+    String(row.date_limite_completude || '').trim() || addDaysIso(createdDay, delaiCompletudeJours);
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const daysRemaining = diffDaysIso(dateLimiteCompletude, todayIso);
+  const statut = PERMIS_STATUSES.includes(row.statut) ? row.statut : 'a_completer';
+  const isOverdue = Boolean(!isComplete && daysRemaining !== null && daysRemaining < 0);
+
   return {
     id: row.id,
     numeroDossier: row.numero_dossier,
     projetId: row.projet_id || '',
+    orderId: row.order_id || '',
     typePermis: row.type_permis === 'batir' ? 'batir' : 'implanter',
     mairieCible: row.mairie_cible || 'Mairie de Yaoundé 5',
     demandeurNom: row.demandeur_nom || '',
     demandeurContact: row.demandeur_contact || '',
     coordonneesGps: gps,
-    statut: PERMIS_STATUSES.includes(row.statut) ? row.statut : 'brouillon',
+    statut,
     montantEstimeTravaux: Number(row.montant_estime_travaux || 0),
     taxeEstimee1Pct: Number(row.taxe_estimee_1pct || 0),
     dateDepot: row.date_depot || '',
     dateEcheanceInstruction: row.date_echeance_instruction || '',
+    dateLimiteCompletude,
+    delaiCompletudeJours,
+    daysRemaining,
+    isOverdue,
+    isComplete,
     qrCodeToken: row.qr_code_token,
     pieces,
+    acquiredPieces,
+    missingPieces,
     piecesProgress: {
       total: pieces.length,
       provided: providedCount,
@@ -2287,28 +2335,42 @@ function createPermisDossier(payload = {}, actor = '') {
     String(payload.qrCodeToken || '').trim() ||
     `SIDI-PRM-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
 
-  const statut = PERMIS_STATUSES.includes(payload.statut) ? payload.statut : 'brouillon';
+  const pieces = normalizePermisPieces(typePermis, payload.pieces);
+  const allProvided = pieces.length > 0 && pieces.every((p) => p.status === 'fourni' || p.status === 'valide');
+  let statut = PERMIS_STATUSES.includes(payload.statut) ? payload.statut : (allProvided ? 'depose' : 'a_completer');
+  if (allProvided && (statut === 'a_completer' || statut === 'brouillon')) {
+    statut = 'depose';
+  }
   const montant = Math.max(0, Math.round(Number(payload.montantEstimeTravaux || 0)));
   const taxe = Math.round(montant * 0.01);
-  const dateDepot = String(payload.dateDepot || '').trim() || (statut !== 'brouillon' ? new Date().toISOString().slice(0, 10) : '');
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const delaiCompletudeJours = [7, 14, 30].includes(Number(payload.delaiCompletudeJours))
+    ? Number(payload.delaiCompletudeJours)
+    : 14;
+  const dateLimiteCompletude =
+    String(payload.dateLimiteCompletude || '').trim() || addDaysIso(todayIso, delaiCompletudeJours);
+  const dateDepot =
+    String(payload.dateDepot || '').trim() ||
+    (statut === 'depose' || statut === 'en_instruction' || statut === 'valide' ? todayIso : '');
   const defaultDays = typePermis === 'implanter' ? 15 : 45;
   const dateEcheance =
     String(payload.dateEcheanceInstruction || '').trim() ||
     (dateDepot ? addDaysIso(dateDepot, defaultDays) : '');
   const gps = parseGpsCoords(payload.coordonneesGps);
-  const pieces = normalizePermisPieces(typePermis, payload.pieces);
 
   db.prepare(`
     INSERT INTO dossiers_permis (
-      id, numero_dossier, projet_id, type_permis, mairie_cible,
+      id, numero_dossier, projet_id, order_id, type_permis, mairie_cible,
       demandeur_nom, demandeur_contact, coordonnees_gps, statut,
       montant_estime_travaux, taxe_estimee_1pct, date_depot,
-      date_echeance_instruction, qr_code_token, pieces_json, notes, created_by
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      date_echeance_instruction, date_limite_completude, delai_completude_jours,
+      qr_code_token, pieces_json, notes, created_by
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     id,
     numeroDossier,
     String(payload.projetId || '').trim(),
+    String(payload.orderId || '').trim(),
     typePermis,
     String(payload.mairieCible || 'Mairie de Yaoundé 5').trim(),
     String(payload.demandeurNom || '').trim(),
@@ -2319,6 +2381,8 @@ function createPermisDossier(payload = {}, actor = '') {
     taxe,
     dateDepot,
     dateEcheance,
+    dateLimiteCompletude,
+    delaiCompletudeJours,
     qrCodeToken,
     JSON.stringify(pieces),
     String(payload.notes || '').trim(),
@@ -2335,14 +2399,15 @@ function updatePermisDossier(id, payload = {}) {
   const typePermis = payload.typePermis
     ? (payload.typePermis === 'batir' ? 'batir' : 'implanter')
     : existing.type_permis;
-  const statut = payload.statut && PERMIS_STATUSES.includes(payload.statut) ? payload.statut : existing.statut;
-  const montant =
-    payload.montantEstimeTravaux !== undefined
-      ? Math.max(0, Math.round(Number(payload.montantEstimeTravaux || 0)))
-      : Number(existing.montant_estime_travaux || 0);
-  const taxe = Math.round(montant * 0.01);
+  const pieces =
+    payload.pieces !== undefined
+      ? normalizePermisPieces(typePermis, payload.pieces)
+      : normalizePermisPieces(typePermis, existing.pieces_json);
+  const allProvided = pieces.length > 0 && pieces.every((p) => p.status === 'fourni' || p.status === 'valide');
 
-  const dateDepot =
+  let statut = payload.statut && PERMIS_STATUSES.includes(payload.statut) ? payload.statut : existing.statut;
+  const todayIso = new Date().toISOString().slice(0, 10);
+  let dateDepot =
     payload.dateDepot !== undefined
       ? String(payload.dateDepot || '').trim()
       : existing.date_depot || '';
@@ -2351,24 +2416,44 @@ function updatePermisDossier(id, payload = {}) {
     payload.dateEcheanceInstruction !== undefined
       ? String(payload.dateEcheanceInstruction || '').trim()
       : existing.date_echeance_instruction || '';
-  if (dateDepot && !dateEcheance) {
+
+  // Passage automatique à 'depose' (Dossier complet) dès que toutes les pièces sont fournies
+  if (allProvided && (statut === 'a_completer' || statut === 'brouillon')) {
+    statut = 'depose';
+    dateDepot = todayIso;
+    dateEcheance = addDaysIso(todayIso, defaultDays);
+  } else if (dateDepot && !dateEcheance) {
     dateEcheance = addDaysIso(dateDepot, defaultDays);
   }
+
+  const montant =
+    payload.montantEstimeTravaux !== undefined
+      ? Math.max(0, Math.round(Number(payload.montantEstimeTravaux || 0)))
+      : Number(existing.montant_estime_travaux || 0);
+  const taxe = Math.round(montant * 0.01);
+
+  const delaiCompletudeJours =
+    payload.delaiCompletudeJours !== undefined && [7, 14, 30].includes(Number(payload.delaiCompletudeJours))
+      ? Number(payload.delaiCompletudeJours)
+      : Number(existing.delai_completude_jours || 14);
+  const createdDay = String(existing.created_at || todayIso).slice(0, 10);
+  const dateLimiteCompletude =
+    payload.dateLimiteCompletude !== undefined && String(payload.dateLimiteCompletude).trim()
+      ? String(payload.dateLimiteCompletude).trim()
+      : payload.delaiCompletudeJours !== undefined
+        ? addDaysIso(createdDay, delaiCompletudeJours)
+        : existing.date_limite_completude || addDaysIso(createdDay, delaiCompletudeJours);
 
   const gps =
     payload.coordonneesGps !== undefined
       ? parseGpsCoords(payload.coordonneesGps)
       : parseGpsCoords(existing.coordonnees_gps);
 
-  const pieces =
-    payload.pieces !== undefined
-      ? normalizePermisPieces(typePermis, payload.pieces)
-      : normalizePermisPieces(typePermis, existing.pieces_json);
-
   db.prepare(`
     UPDATE dossiers_permis SET
       numero_dossier = ?,
       projet_id = ?,
+      order_id = ?,
       type_permis = ?,
       mairie_cible = ?,
       demandeur_nom = ?,
@@ -2379,6 +2464,8 @@ function updatePermisDossier(id, payload = {}) {
       taxe_estimee_1pct = ?,
       date_depot = ?,
       date_echeance_instruction = ?,
+      date_limite_completude = ?,
+      delai_completude_jours = ?,
       pieces_json = ?,
       notes = ?,
       updated_at = datetime('now')
@@ -2386,6 +2473,7 @@ function updatePermisDossier(id, payload = {}) {
   `).run(
     String(payload.numeroDossier || existing.numero_dossier).trim(),
     payload.projetId !== undefined ? String(payload.projetId || '').trim() : existing.projet_id,
+    payload.orderId !== undefined ? String(payload.orderId || '').trim() : (existing.order_id || ''),
     typePermis,
     payload.mairieCible !== undefined ? String(payload.mairieCible || 'Mairie de Yaoundé 5').trim() : existing.mairie_cible,
     payload.demandeurNom !== undefined ? String(payload.demandeurNom || '').trim() : existing.demandeur_nom,
@@ -2396,12 +2484,81 @@ function updatePermisDossier(id, payload = {}) {
     taxe,
     dateDepot,
     dateEcheance,
+    dateLimiteCompletude,
+    delaiCompletudeJours,
     JSON.stringify(pieces),
     payload.notes !== undefined ? String(payload.notes || '').trim() : existing.notes,
     existing.id
   );
 
   return getPermisDossierById(existing.id);
+}
+
+function getOrCreateClientPermisDossier(orderId, contact, typePermis = 'implanter') {
+  const tracked = trackClientOrder(orderId, contact);
+  if (!tracked) return null;
+  if (tracked.permisDossier) return tracked.permisDossier;
+
+  const proj = getProjectById(tracked.planId);
+  const type = typePermis === 'batir' ? 'batir' : 'implanter';
+  const mainImg = proj ? proj.mainImage : '';
+  const pieces = normalizePermisPieces(type, []).map((pc) => {
+    if (pc.key === 'plan_sommaire') {
+      return {
+        ...pc,
+        status: 'fourni',
+        fileUrl: mainImg || '',
+        fileName: `${tracked.planId} — Plan SIDI-CAM acquis`,
+      };
+    }
+    if (pc.key === 'devis_photos') {
+      return {
+        ...pc,
+        status: 'fourni',
+        fileUrl: mainImg || '',
+        fileName: `${tracked.planId} — Devis estimatif SIDI-CAM`,
+      };
+    }
+    return pc;
+  });
+
+  const estimatedBudget =
+    Number(proj && proj.pricing && proj.pricing.packComplet) ||
+    Number(proj && proj.estimatedCost ? proj.estimatedCost * 100 : 15000000);
+
+  return createPermisDossier(
+    {
+      projetId: tracked.planId,
+      orderId: tracked.id,
+      typePermis: type,
+      mairieCible: tracked.city ? `Mairie de ${tracked.city}` : 'Mairie de Yaoundé 5',
+      demandeurNom: tracked.client,
+      demandeurContact: contact,
+      statut: 'a_completer',
+      montantEstimeTravaux: estimatedBudget,
+      delaiCompletudeJours: 14,
+      pieces,
+      notes: `Dossier initialisé depuis la commande ${tracked.id} (${tracked.planName}).`,
+    },
+    'client'
+  );
+}
+
+function uploadClientPermisPiece(token, pieceKey, fileMeta = {}) {
+  const existing = getPermisDossierByToken(token);
+  if (!existing) return null;
+  const updatedPieces = existing.pieces.map((pc) =>
+    pc.key === pieceKey
+      ? {
+          ...pc,
+          status: 'fourni',
+          fileUrl: fileMeta.url || pc.fileUrl,
+          fileName: fileMeta.originalName || fileMeta.filename || pc.fileName,
+          uploadedAt: new Date().toISOString().slice(0, 10),
+        }
+      : pc
+  );
+  return updatePermisDossier(existing.id, { pieces: updatedPieces });
 }
 
 function deletePermisDossier(id) {
@@ -2478,4 +2635,6 @@ module.exports = {
   createPermisDossier,
   updatePermisDossier,
   deletePermisDossier,
+  getOrCreateClientPermisDossier,
+  uploadClientPermisPiece,
 };

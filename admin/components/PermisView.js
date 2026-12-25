@@ -14,8 +14,9 @@
 
   const STATUS_META = {
     brouillon: { label: 'Brouillon', bg: 'bg-[#939598]/15', text: 'text-[#333334]', marker: '#939598' },
-    depose: { label: 'Déposé', bg: 'bg-[#6e695e]/15', text: 'text-[#042e38]', marker: '#6e695e' },
-    en_instruction: { label: 'En instruction', bg: 'bg-[#042e38]/12', text: 'text-[#042e38]', marker: '#042e38' },
+    a_completer: { label: 'À compléter', bg: 'bg-[#6e695e]/15', text: 'text-[#042e38]', marker: '#6e695e' },
+    depose: { label: 'Déposé (Complet)', bg: 'bg-[#042e38]/12', text: 'text-[#042e38]', marker: '#042e38' },
+    en_instruction: { label: 'En instruction', bg: 'bg-[#042e38]/15', text: 'text-[#042e38]', marker: '#042e38' },
     valide: { label: 'Validé', bg: 'bg-[#3d879b]/15', text: 'text-[#042e38]', marker: '#3d879b' },
     rejete: { label: 'Rejeté', bg: 'bg-red-100', text: 'text-red-800', marker: '#b91c1c' },
   };
@@ -71,16 +72,19 @@
       id: '',
       numeroDossier: '',
       projetId: '',
+      orderId: '',
       typePermis: 'implanter',
       mairieCible: 'Mairie de Yaoundé 5',
       demandeurNom: '',
       demandeurContact: '',
       lat: '',
       lng: '',
-      statut: 'brouillon',
+      statut: 'a_completer',
       montantEstimeTravaux: 0,
-      dateDepot: today,
-      dateEcheanceInstruction: addDays(today, 15),
+      dateDepot: '',
+      dateEcheanceInstruction: '',
+      delaiCompletudeJours: 14,
+      dateLimiteCompletude: addDays(today, 14),
       qrCodeToken: '',
       notes: '',
       pieces: buildPiecesForType('implanter', [], templates),
@@ -92,16 +96,19 @@
       id: d.id,
       numeroDossier: d.numeroDossier || '',
       projetId: d.projetId || '',
+      orderId: d.orderId || '',
       typePermis: d.typePermis === 'batir' ? 'batir' : 'implanter',
       mairieCible: d.mairieCible || 'Mairie de Yaoundé 5',
       demandeurNom: d.demandeurNom || '',
       demandeurContact: d.demandeurContact || '',
       lat: d.coordonneesGps && d.coordonneesGps.lat != null ? String(d.coordonneesGps.lat) : '',
       lng: d.coordonneesGps && d.coordonneesGps.lng != null ? String(d.coordonneesGps.lng) : '',
-      statut: d.statut || 'brouillon',
+      statut: d.statut || 'a_completer',
       montantEstimeTravaux: Number(d.montantEstimeTravaux || 0),
       dateDepot: d.dateDepot || '',
       dateEcheanceInstruction: d.dateEcheanceInstruction || '',
+      delaiCompletudeJours: Number(d.delaiCompletudeJours || 14),
+      dateLimiteCompletude: d.dateLimiteCompletude || '',
       qrCodeToken: d.qrCodeToken || '',
       notes: d.notes || '',
       pieces: buildPiecesForType(d.typePermis, d.pieces, templates),
@@ -404,6 +411,7 @@
         const payload = {
           numeroDossier: draft.numeroDossier.trim(),
           projetId: draft.projetId,
+          orderId: draft.orderId.trim(),
           typePermis: draft.typePermis,
           mairieCible: draft.mairieCible.trim() || 'Mairie de Yaoundé 5',
           demandeurNom: draft.demandeurNom.trim(),
@@ -413,6 +421,8 @@
           montantEstimeTravaux: Number(draft.montantEstimeTravaux || 0),
           dateDepot: draft.dateDepot,
           dateEcheanceInstruction: draft.dateEcheanceInstruction,
+          delaiCompletudeJours: Number(draft.delaiCompletudeJours || 14),
+          dateLimiteCompletude: draft.dateLimiteCompletude,
           notes: draft.notes,
           pieces: draft.pieces,
         };
@@ -687,11 +697,42 @@
                   className="w-full px-3 py-2 rounded border border-[#042e38]/25 text-xs bg-white font-semibold"
                 >
                   <option value="brouillon">Brouillon</option>
-                  <option value="depose">Déposé en mairie</option>
+                  <option value="a_completer">À compléter (Incomplet)</option>
+                  <option value="depose">Déposé en mairie (Complet)</option>
                   <option value="en_instruction">En instruction</option>
                   <option value="valide">Validé</option>
                   <option value="rejete">Rejeté</option>
                 </select>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#042e38] mb-1">Délai de complétude (Admin)</label>
+                <div className="flex gap-1.5">
+                  <select
+                    value=${draft.delaiCompletudeJours}
+                    disabled=${currentUser && currentUser.role !== 'admin'}
+                    onChange=${(e) => {
+                      const days = Number(e.target.value || 14);
+                      const base = new Date().toISOString().slice(0, 10);
+                      setDraft({
+                        ...draft,
+                        delaiCompletudeJours: days,
+                        dateLimiteCompletude: addDays(base, days),
+                      });
+                    }}
+                    className="w-28 px-2 py-2 rounded border border-[#042e38]/25 text-xs bg-white font-semibold"
+                  >
+                    <option value=${7}>7 jours</option>
+                    <option value=${14}>14 jours</option>
+                    <option value=${30}>30 jours</option>
+                  </select>
+                  <input
+                    type="date"
+                    value=${draft.dateLimiteCompletude}
+                    disabled=${currentUser && currentUser.role !== 'admin'}
+                    onChange=${(e) => setDraft({ ...draft, dateLimiteCompletude: e.target.value })}
+                    className="flex-1 px-2 py-2 rounded border border-[#042e38]/25 text-xs bg-white"
+                  />
+                </div>
               </div>
             </div>
 

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Vérificateur Mairie · Permis d’implanter & de bâtir — SIDI-CAM</title>
+  <title>Vérificateur Mairie · Accusé de réception & Permis — SIDI-CAM</title>
   <style>
     :root {
       --md-teal: #042e38;
@@ -47,7 +47,7 @@
       border: 2px solid var(--md-cyan);
     }
     .container {
-      max-width: 820px;
+      max-width: 860px;
       margin: 28px auto;
       padding: 0 16px;
     }
@@ -88,26 +88,65 @@
       color: var(--md-teal);
       border: 1px solid rgba(4, 46, 56, 0.28);
     }
-    .badge {
-      display: inline-block;
-      padding: 5px 12px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
+    .banner {
+      padding: 14px 16px;
+      border-radius: 10px;
+      margin-bottom: 16px;
+      border-left: 5px solid var(--md-cyan);
+      background: rgba(61, 135, 155, 0.1);
+      color: var(--md-teal);
     }
-    .badge-valid { background: rgba(61, 135, 155, 0.16); color: var(--md-teal); border: 1px solid var(--md-cyan); }
-    .badge-pending { background: rgba(4, 46, 56, 0.1); color: var(--md-teal); }
-    .badge-rejected { background: #fee2e2; color: #991b1b; }
+    .banner-incomplete {
+      border-left-color: #6e695e;
+      background: rgba(110, 105, 94, 0.1);
+      color: var(--md-teal);
+    }
+    .banner-rejected {
+      border-left-color: #b91c1c;
+      background: #fee2e2;
+      color: #991b1b;
+    }
+    .banner-title {
+      font-weight: 800;
+      font-size: 14px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
     .grid {
       display: grid;
       grid-template-columns: 1fr auto;
       gap: 24px;
       align-items: start;
-      margin-top: 16px;
+      margin-top: 14px;
     }
-    @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
+    .pieces-cols {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-top: 18px;
+    }
+    @media (max-width: 640px) {
+      .grid, .pieces-cols { grid-template-columns: 1fr; }
+    }
+    .pieces-box {
+      border: 1px solid rgba(4, 46, 56, 0.14);
+      border-radius: 10px;
+      padding: 14px;
+      background: #f9fbfb;
+    }
+    .pieces-box h3 {
+      margin: 0 0 8px;
+      font-size: 13px;
+      text-transform: uppercase;
+      color: var(--md-teal);
+    }
+    .pieces-box ul {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 13px;
+      color: var(--md-dark);
+    }
+    .pieces-box li { margin-bottom: 6px; }
     .meta-table {
       width: 100%;
       border-collapse: collapse;
@@ -116,13 +155,13 @@
     .meta-table th {
       text-align: left;
       color: var(--md-stone);
-      padding: 8px 10px 8px 0;
+      padding: 7px 10px 7px 0;
       font-weight: 600;
       width: 44%;
       border-bottom: 1px solid rgba(4, 46, 56, 0.08);
     }
     .meta-table td {
-      padding: 8px 0;
+      padding: 7px 0;
       color: var(--md-teal);
       font-weight: 700;
       border-bottom: 1px solid rgba(4, 46, 56, 0.08);
@@ -134,11 +173,33 @@
       background: #f5f7f8;
       border: 1px solid rgba(4, 46, 56, 0.12);
     }
+    .complete-panel {
+      margin-top: 18px;
+      border: 1px solid rgba(61, 135, 155, 0.35);
+      border-radius: 10px;
+      padding: 16px;
+      background: #ffffff;
+    }
+    .upload-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 0;
+      border-bottom: 1px solid rgba(4, 46, 56, 0.08);
+      font-size: 13px;
+    }
+    .upload-row:last-child { border-bottom: none; }
     .actions {
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
-      margin-top: 14px;
+      margin-top: 16px;
+    }
+    @media print {
+      .topbar, .search-row, .actions, .complete-panel { display: none !important; }
+      body { background: #ffffff; }
+      .card { box-shadow: none; border: none; padding: 0; }
     }
   </style>
 </head>
@@ -154,10 +215,10 @@
   <main class="container">
     <section class="card">
       <h1 style="margin:0 0 6px;color:var(--md-teal);font-size:22px;">
-        Vérification officielle de dossier Permis
+        Accusé de réception & Vérification de dossier Permis
       </h1>
       <p style="margin:0 0 16px;color:var(--md-stone);font-size:13px;">
-        Contrôle d’authenticité des dossiers de Permis d’implanter et Permis de bâtir enregistrés sous Master Design SARL.
+        Contrôle officiel en temps réel des dossiers de Permis d’implanter et Permis de bâtir (Master Design SARL).
       </p>
 
       <form id="lookupForm" class="search-row">
@@ -174,19 +235,41 @@
   <script src="src/utils/qrcode.js"></script>
   <script>
     (function () {
-      const STATUS_LABELS = {
-        brouillon: { text: 'Brouillon (non déposé)', cls: 'badge-pending' },
-        depose: { text: 'Déposé en mairie', cls: 'badge-pending' },
-        en_instruction: { text: 'En instruction', cls: 'badge-pending' },
-        valide: { text: 'Dossier Validé', cls: 'badge-valid' },
-        rejete: { text: 'Dossier Rejeté', cls: 'badge-rejected' },
-      };
-
       const params = new URLSearchParams(window.location.search);
       const initialToken = (params.get('token') || params.get('dossier') || '').trim();
       const input = document.getElementById('tokenInput');
       const root = document.getElementById('resultRoot');
       if (input && initialToken) input.value = initialToken;
+
+      function formatDateFr(iso) {
+        if (!iso) return '—';
+        const parts = String(iso).slice(0, 10).split('-');
+        return parts.length === 3 ? parts[2] + '/' + parts[1] + '/' + parts[0] : iso;
+      }
+
+      async function uploadMissingPiece(token, pieceKey, file, statusEl) {
+        if (!file) return;
+        if (statusEl) statusEl.textContent = 'Envoi…';
+        try {
+          const res = await fetch(
+            '/api/public/permis/upload-piece?token=' +
+              encodeURIComponent(token) +
+              '&pieceKey=' +
+              encodeURIComponent(pieceKey) +
+              '&filename=' +
+              encodeURIComponent(file.name),
+            {
+              method: 'POST',
+              headers: { 'Content-Type': file.type || 'application/octet-stream' },
+              body: file,
+            }
+          );
+          if (!res.ok) throw new Error('Échec envoi');
+          await verifyToken(token);
+        } catch (_) {
+          if (statusEl) statusEl.textContent = 'Erreur';
+        }
+      }
 
       async function verifyToken(token) {
         if (!token) {
@@ -198,28 +281,106 @@
           const res = await fetch('/api/public/permis/verify?token=' + encodeURIComponent(token));
           const data = await res.json();
           if (!res.ok || !data.dossier) {
-            root.innerHTML = '<div class="badge badge-rejected">Dossier introuvable ou non enregistré</div>';
+            root.innerHTML = '<div class="banner banner-rejected"><div class="banner-title">Dossier introuvable ou non enregistré</div></div>';
             return;
           }
           const d = data.dossier;
-          const st = STATUS_LABELS[d.statut] || STATUS_LABELS.brouillon;
+          const isRejected = d.statut === 'rejete';
+          const isIncomplete = !d.isComplete || d.statut === 'a_completer' || d.statut === 'brouillon';
           const typeLabel = d.typePermis === 'batir' ? 'Permis de bâtir / construire' : "Permis d'implanter";
-          const validityLabel = data.valid ? 'Valide et authentifié' : 'En cours / non encore validé';
           const qrLib = window.SIDICAM_QR;
           const verifyUrl = qrLib ? qrLib.buildPermisVerifyUrl(d.qrCodeToken) : window.location.href;
           const qrSvg = qrLib ? qrLib.renderQrSvgString(verifyUrl, { size: 168, level: 'H', showLogo: true }) : '';
 
+          let bannerHtml = '';
+          if (isRejected) {
+            bannerHtml = `
+              <div class="banner banner-rejected">
+                <div class="banner-title">DOSSIER REJETÉ</div>
+                <div style="font-size:13px;margin-top:4px;">Contactez la mairie cible (${d.mairieCible}) pour les motifs de rejet.</div>
+              </div>
+            `;
+          } else if (isIncomplete) {
+            const deadlineStr = formatDateFr(d.dateLimiteCompletude);
+            const delayBadge = d.isOverdue
+              ? '<strong>Délai dépassé</strong> — vous pouvez toujours compléter votre dossier pour le soumettre.'
+              : d.daysRemaining !== null
+                ? 'À compléter avant le <strong>' + deadlineStr + '</strong> (J-' + Math.max(0, d.daysRemaining) + ')'
+                : 'À compléter avant le <strong>' + deadlineStr + '</strong>';
+            bannerHtml = `
+              <div class="banner banner-incomplete">
+                <div class="banner-title">DOSSIER INCOMPLET — À COMPLÉTER (${d.piecesProgress ? d.piecesProgress.provided + ' / ' + d.piecesProgress.total : '0 / 6'} pièces)</div>
+                <div style="font-size:13px;margin-top:6px;">${delayBadge}</div>
+                <div style="font-size:12px;color:#6e695e;margin-top:4px;">
+                  Note réglementaire : le délai d'instruction municipal de 15 jours (permis d'implanter) ne démarre qu'à la réception du dossier complet.
+                </div>
+              </div>
+            `;
+          } else {
+            const titleText =
+              d.statut === 'valide'
+                ? 'ACCUSÉ DE RÉCEPTION — DOSSIER VALIDÉ'
+                : d.statut === 'en_instruction'
+                  ? 'ACCUSÉ DE RÉCEPTION — DOSSIER COMPLET / EN INSTRUCTION'
+                  : 'ACCUSÉ DE RÉCEPTION — DOSSIER COMPLET / CONFORME AU DÉPÔT';
+            bannerHtml = `
+              <div class="banner">
+                <div class="banner-title">${titleText}</div>
+                <div style="font-size:13px;margin-top:4px;">
+                  Dépôt complet enregistré le <strong>${formatDateFr(d.dateDepot)}</strong> · Échéance d'instruction : <strong>${formatDateFr(d.dateEcheanceInstruction)}</strong>.
+                </div>
+              </div>
+            `;
+          }
+
+          const acquiredList = (d.acquiredPieces || []).length
+            ? d.acquiredPieces
+                .map((p) => `<li>✓ ${p.label}${p.fileName ? ' <span style="color:#3d879b;">(' + p.fileName + ')</span>' : ''}</li>`)
+                .join('')
+            : '<li style="color:#6e695e;">Aucune pièce acquise pour le moment.</li>';
+
+          const missingList = (d.missingPieces || []).length
+            ? d.missingPieces.map((p) => `<li>○ ${p.label}</li>`).join('')
+            : '<li style="color:#3d879b;font-weight:700;">✓ Toutes les pièces requises ont été fournies.</li>';
+
+          const missingUploadHtml =
+            isIncomplete && !isRejected && (d.missingPieces || []).length > 0
+              ? `
+                <div class="complete-panel">
+                  <div style="font-weight:800;color:#042e38;font-size:14px;margin-bottom:8px;">
+                    Compléter mon dossier (pièces manquantes uniquement)
+                  </div>
+                  <p style="margin:0 0 10px;font-size:12px;color:#6e695e;">
+                    Dès l'envoi de la dernière pièce manquante, votre dossier passe automatiquement en statut <strong>Déposé (Complet)</strong> et votre reçu est mis à jour.
+                  </p>
+                  ${d.missingPieces
+                    .map(
+                      (p) => `
+                        <div class="upload-row">
+                          <span><strong>${p.label}</strong></span>
+                          <label class="btn" style="padding:6px 12px;font-size:12px;">
+                            <span data-status-for="${p.key}">📤 Joindre PDF/IMG</span>
+                            <input type="file" accept=".pdf,image/*" style="display:none;" data-piece-upload="${p.key}" />
+                          </label>
+                        </div>
+                      `
+                    )
+                    .join('')}
+                </div>
+              `
+              : '';
+
           root.innerHTML = `
-            <div class="badge ${st.cls}">${st.text}</div>
+            ${bannerHtml}
             <div class="grid">
               <table class="meta-table">
                 <tr><th>Numéro de dossier</th><td>${d.numeroDossier}</td></tr>
                 <tr><th>Type de permis</th><td>${typeLabel}</td></tr>
                 <tr><th>Mairie cible</th><td>${d.mairieCible}</td></tr>
-                <tr><th>Validité</th><td>${validityLabel}</td></tr>
-                <tr><th>Date de dépôt</th><td>${d.dateDepot || '—'}</td></tr>
-                <tr><th>Échéance instruction</th><td>${d.dateEcheanceInstruction || '—'}</td></tr>
-                <tr><th>Pièces du dossier</th><td>${d.piecesProgress ? d.piecesProgress.provided + ' / ' + d.piecesProgress.total : '—'}</td></tr>
+                <tr><th>Pièces fournies</th><td>${d.piecesProgress ? d.piecesProgress.provided + ' / ' + d.piecesProgress.total : '—'}</td></tr>
+                <tr><th>Date de dépôt complet</th><td>${formatDateFr(d.dateDepot)}</td></tr>
+                <tr><th>Échéance instruction</th><td>${formatDateFr(d.dateEcheanceInstruction)}</td></tr>
+                <tr><th>Date limite complétude</th><td>${formatDateFr(d.dateLimiteCompletude)}</td></tr>
                 <tr><th>Jeton QR officiel</th><td style="font-family:monospace;">${d.qrCodeToken}</td></tr>
               </table>
               <aside class="qr-box">
@@ -227,11 +388,34 @@
                 <div style="font-size:11px;color:var(--md-stone);margin-top:6px;">Vérificateur Mairie · ECC H</div>
               </aside>
             </div>
+
+            <div class="pieces-cols">
+              <div class="pieces-box">
+                <h3>Pièces déjà acquises / reçues (${(d.acquiredPieces || []).length})</h3>
+                <ul>${acquiredList}</ul>
+              </div>
+              <div class="pieces-box">
+                <h3>Pièces manquantes à fournir (${(d.missingPieces || []).length})</h3>
+                <ul>${missingList}</ul>
+              </div>
+            </div>
+
+            ${missingUploadHtml}
+
             <div class="actions">
               <button type="button" id="dlPermisQrBtn" class="btn">⬇ Télécharger le QR Code (PNG)</button>
-              <button type="button" onclick="window.print()" class="btn btn-outline">🖨️ Imprimer la fiche</button>
+              <button type="button" onclick="window.print()" class="btn btn-outline">🖨️ Imprimer l'accusé de réception / reçu</button>
             </div>
           `;
+
+          root.querySelectorAll('input[data-piece-upload]').forEach((fileInput) => {
+            fileInput.addEventListener('change', (ev) => {
+              const key = fileInput.getAttribute('data-piece-upload');
+              const f = ev.target.files && ev.target.files[0];
+              const statusEl = root.querySelector(`[data-status-for="${key}"]`);
+              if (f && key) uploadMissingPiece(d.qrCodeToken, key, f, statusEl);
+            });
+          });
 
           document.getElementById('dlPermisQrBtn')?.addEventListener('click', () => {
             if (qrLib && typeof qrLib.downloadQrPng === 'function') {
@@ -239,7 +423,7 @@
             }
           });
         } catch (err) {
-          root.innerHTML = '<div class="badge badge-rejected">Erreur réseau lors de la vérification</div>';
+          root.innerHTML = '<div class="banner banner-rejected"><div class="banner-title">Erreur réseau lors de la vérification</div></div>';
         }
       }
 

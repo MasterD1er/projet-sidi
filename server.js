@@ -1163,19 +1163,76 @@ async function handleApi(req, res, urlObj) {
           dossier: {
             numeroDossier: dossier.numeroDossier,
             projetId: dossier.projetId,
+            orderId: dossier.orderId,
             typePermis: dossier.typePermis,
             mairieCible: dossier.mairieCible,
             statut: dossier.statut,
             dateDepot: dossier.dateDepot,
             dateEcheanceInstruction: dossier.dateEcheanceInstruction,
+            dateLimiteCompletude: dossier.dateLimiteCompletude,
+            delaiCompletudeJours: dossier.delaiCompletudeJours,
+            daysRemaining: dossier.daysRemaining,
+            isOverdue: dossier.isOverdue,
+            isComplete: dossier.isComplete,
             qrCodeToken: dossier.qrCodeToken,
             piecesProgress: dossier.piecesProgress,
+            acquiredPieces: (dossier.acquiredPieces || []).map((p) => ({
+              key: p.key,
+              label: p.label,
+              status: p.status,
+              fileName: p.fileName || '',
+            })),
+            missingPieces: (dossier.missingPieces || []).map((p) => ({
+              key: p.key,
+              label: p.label,
+              copies: p.copies || '',
+              status: p.status,
+            })),
             updatedAt: dossier.updatedAt,
           },
         },
         null,
         req
       );
+    }
+
+    if (method === 'POST' && pathname === '/api/public/permis/client-dossier') {
+      const body = await readJsonBody(req);
+      const dossier = store.getOrCreateClientPermisDossier(
+        body.orderId,
+        body.contact,
+        body.typePermis || 'implanter'
+      );
+      if (!dossier) {
+        return sendJson(res, 404, { error: 'Commande ou contact non reconnu.' }, null, req);
+      }
+      return sendJson(res, 200, { dossier }, null, req);
+    }
+
+    if (method === 'POST' && pathname === '/api/public/permis/upload-piece') {
+      const token = searchParams.get('token') || '';
+      const pieceKey = searchParams.get('pieceKey') || '';
+      const rawName = decodeURIComponent(req.headers['x-filename'] || searchParams.get('filename') || 'piece.pdf');
+      const existing = store.getPermisDossierByToken(token);
+      if (!existing) {
+        return sendJson(res, 404, { error: 'Dossier permis introuvable.' }, null, req);
+      }
+      if (!pieceKey || !existing.pieces.some((p) => p.key === pieceKey)) {
+        return sendJson(res, 400, { error: 'Pièce demandée invalide.' }, null, req);
+      }
+      const buffer = await readBinaryBody(req, MAX_UPLOAD_BYTES);
+      if (!buffer || buffer.length === 0) {
+        return sendJson(res, 400, { error: 'Fichier vide.' }, null, req);
+      }
+      const safeName = sanitizeFilename(rawName);
+      const fullPath = path.join(store.UPLOADS_PERMIS_DIR, safeName);
+      fs.writeFileSync(fullPath, buffer);
+      const updated = store.uploadClientPermisPiece(token, pieceKey, {
+        url: `uploads/permis/${safeName}`,
+        originalName: path.basename(rawName),
+        filename: safeName,
+      });
+      return sendJson(res, 200, { dossier: updated }, null, req);
     }
 
     if (method === 'GET' && pathname === '/api/permis') {

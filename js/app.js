@@ -150,8 +150,50 @@
             ${o.flexOptions && o.flexOptions.length > 0 ? `<div><strong>Options FlexPlan :</strong> ${escTrack(o.flexOptions.join(', '))}</div>` : ''}
           </div>
           ${deliverablesHtml}
+          ${(() => {
+            const p = o.permisDossier;
+            if (p) {
+              const total = p.piecesProgress ? p.piecesProgress.total : 6;
+              const provided = p.piecesProgress ? p.piecesProgress.provided : 0;
+              const isComplete = Boolean(p.isComplete) || p.statut === 'depose' || p.statut === 'en_instruction' || p.statut === 'valide';
+              const counterText = isComplete
+                ? `${provided} / ${total} pièces — Dossier complet`
+                : p.isOverdue
+                  ? `${provided} / ${total} pièces — Délai dépassé (vous pouvez toujours compléter votre dossier pour le soumettre)`
+                  : `${provided} / ${total} pièces — J-${Math.max(0, Number(p.daysRemaining || 0))} pour compléter`;
+              const btnLabel = isComplete ? 'Accusé de réception & QR ↗' : 'Compléter mon dossier ↗';
+              return `<div style="margin-top:12px;padding:12px;border-radius:8px;border:1px solid rgba(61,135,155,0.35);background:rgba(61,135,155,0.08);">
+                <div style="font-size:0.78rem;font-weight:800;text-transform:uppercase;color:#042e38;">Mes Dossiers de Permis (${escTrack(p.numeroDossier)})</div>
+                <div style="font-size:0.8rem;color:#333334;margin:4px 0 8px;">${escTrack(counterText)}</div>
+                <a href="verify-permis.html?token=${encodeURIComponent(p.qrCodeToken)}&client=1" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm" style="padding:6px 12px;font-size:0.76rem;">${btnLabel}</a>
+              </div>`;
+            }
+            return `<div style="margin-top:12px;padding:12px;border-radius:8px;border:1px dashed rgba(4,46,56,0.25);background:#f9fbfb;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+              <div style="font-size:0.8rem;color:#042e38;"><strong>Mes Dossiers de Permis :</strong> Préparez votre dossier (Permis d'implanter / bâtir) même si toutes vos pièces ne sont pas encore réunies.</div>
+              <button type="button" id="initClientPermisBtn" class="btn btn-outline btn-sm" style="padding:6px 12px;font-size:0.76rem;">Démarrer mon dossier Permis</button>
+            </div>`;
+          })()}
         </div>
       `;
+      const initPermisBtn = document.getElementById('initClientPermisBtn');
+      if (initPermisBtn) {
+        initPermisBtn.addEventListener('click', async () => {
+          initPermisBtn.disabled = true;
+          initPermisBtn.textContent = 'Création…';
+          try {
+            const r = await fetch('/api/public/permis/client-dossier', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ orderId, contact, typePermis: 'implanter' }),
+            });
+            if (r.ok) {
+              await submitTrackOrder(orderId, contact);
+            }
+          } finally {
+            initPermisBtn.disabled = false;
+          }
+        });
+      }
     } catch (_) {
       resultEl.innerHTML = '<div style="font-size:0.84rem;color:#991b1b;">Impossible de joindre le serveur de suivi.</div>';
     } finally {
