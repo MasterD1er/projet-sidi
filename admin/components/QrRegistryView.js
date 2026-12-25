@@ -18,6 +18,29 @@
 
   let qrReactClipCounter = 0;
 
+  function ensurePermisViewLoaded() {
+    if (global.SIDICAM_ADMIN && global.SIDICAM_ADMIN.PermisView) {
+      return Promise.resolve(global.SIDICAM_ADMIN.PermisView);
+    }
+    if (global.__sidiPermisViewPromise) return global.__sidiPermisViewPromise;
+
+    global.__sidiPermisViewPromise = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'admin/components/PermisView.js';
+      script.async = true;
+      script.onload = () => {
+        if (global.SIDICAM_ADMIN && global.SIDICAM_ADMIN.PermisView) {
+          resolve(global.SIDICAM_ADMIN.PermisView);
+        } else {
+          reject(new Error('Module PermisView introuvable après chargement.'));
+        }
+      };
+      script.onerror = () => reject(new Error('Impossible de charger admin/components/PermisView.js.'));
+      document.body.appendChild(script);
+    });
+    return global.__sidiPermisViewPromise;
+  }
+
   function QrCodeSvg({ code, orderId, size }) {
     const dim = size || 92;
     const quiet = 4;
@@ -131,6 +154,25 @@
     const [notes, setNotes] = useState('');
     const [submitting, setSubmitting] = useState(false);
     const [formError, setFormError] = useState('');
+    const [subTab, setSubTab] = useState('audit');
+    const [permisReady, setPermisReady] = useState(Boolean(global.SIDICAM_ADMIN && global.SIDICAM_ADMIN.PermisView));
+    const [permisError, setPermisError] = useState('');
+
+    useEffect(() => {
+      if (subTab !== 'permis' || permisReady) return;
+      let cancelled = false;
+      setPermisError('');
+      ensurePermisViewLoaded()
+        .then(() => {
+          if (!cancelled) setPermisReady(true);
+        })
+        .catch((err) => {
+          if (!cancelled) setPermisError(err.message || 'Erreur de chargement du module Permis.');
+        });
+      return () => {
+        cancelled = true;
+      };
+    }, [subTab, permisReady]);
 
     const certified = safeProjects.filter((p) => p.onigcValidated || p.onacValidated);
 
@@ -258,6 +300,44 @@
           </div>
         </div>
 
+        <!-- Sélecteur d'onglet : Contrôle QR vs Dossiers Permis (lazy-loaded) -->
+        <div className="flex flex-wrap gap-2 border-b border-[#042e38]/15 pb-3">
+          <button
+            type="button"
+            onClick=${() => setSubTab('audit')}
+            className=${`px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition ${
+              subTab === 'audit'
+                ? 'bg-[#042e38] text-white'
+                : 'bg-white border border-[#042e38]/20 text-[#042e38] hover:border-[#3d879b]'
+            }`}
+          >
+            🛡️ Registre QR & Contrôle Mairie
+          </button>
+          <button
+            type="button"
+            onClick=${() => setSubTab('permis')}
+            className=${`px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition ${
+              subTab === 'permis'
+                ? 'bg-[#3d879b] text-white'
+                : 'bg-white border border-[#042e38]/20 text-[#042e38] hover:border-[#3d879b]'
+            }`}
+          >
+            📋 Dossiers Permis (Implanter / Bâtir) & SIG
+          </button>
+        </div>
+
+        ${subTab === 'permis' &&
+        (permisError
+          ? html`<div className="p-4 rounded bg-red-50 border border-red-200 text-xs text-red-800">${permisError}</div>`
+          : permisReady && global.SIDICAM_ADMIN && global.SIDICAM_ADMIN.PermisView
+            ? html`<${global.SIDICAM_ADMIN.PermisView} projects=${safeProjects} currentUser=${currentUser} />`
+            : html`<div className="bg-white rounded-lg border border-[#042e38]/15 p-6 text-sm text-[#6e695e]">
+                Chargement du module Dossiers Permis…
+              </div>`)}
+
+        ${subTab === 'audit' &&
+        html`
+          <div className="space-y-6">
         <!-- KPIs Contrôles Municipaux -->
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <div className="bg-white rounded-lg border border-[#042e38]/12 p-4 shadow-sm">
@@ -629,6 +709,8 @@
             })}
           </div>
         </div>
+          </div>
+        `}
       </div>
     `;
   }

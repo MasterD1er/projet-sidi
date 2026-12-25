@@ -44,11 +44,13 @@ const DATA_DIR = process.env.SIDICAM_DATA_DIR || path.join(ROOT_DIR, 'data');
 const UPLOADS_ROOT = process.env.SIDICAM_UPLOADS_DIR || path.join(ROOT_DIR, 'uploads');
 const UPLOADS_PUBLIC_DIR = path.join(UPLOADS_ROOT, 'public');
 const UPLOADS_DELIVERABLES_DIR = path.join(UPLOADS_ROOT, 'deliverables');
+const UPLOADS_PERMIS_DIR = path.join(UPLOADS_ROOT, 'permis');
 const DB_PATH = process.env.SIDICAM_DB_PATH || path.join(DATA_DIR, 'sidicam.db');
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(UPLOADS_PUBLIC_DIR, { recursive: true });
 fs.mkdirSync(UPLOADS_DELIVERABLES_DIR, { recursive: true });
+fs.mkdirSync(UPLOADS_PERMIS_DIR, { recursive: true });
 
 const db = new DatabaseSync(DB_PATH);
 db.exec('PRAGMA journal_mode = WAL;');
@@ -270,6 +272,28 @@ function initSchema() {
     CREATE TABLE IF NOT EXISTS materials_ratios (
       system_key TEXT PRIMARY KEY,
       ratios_json TEXT NOT NULL DEFAULT '{}'
+    );
+
+    CREATE TABLE IF NOT EXISTS dossiers_permis (
+      id TEXT PRIMARY KEY,
+      numero_dossier TEXT NOT NULL UNIQUE,
+      projet_id TEXT DEFAULT '',
+      type_permis TEXT NOT NULL DEFAULT 'implanter',
+      mairie_cible TEXT NOT NULL DEFAULT 'Mairie de Yaoundé 5',
+      demandeur_nom TEXT NOT NULL DEFAULT '',
+      demandeur_contact TEXT DEFAULT '',
+      coordonnees_gps TEXT DEFAULT '',
+      statut TEXT NOT NULL DEFAULT 'brouillon',
+      montant_estime_travaux INTEGER NOT NULL DEFAULT 0,
+      taxe_estimee_1pct INTEGER NOT NULL DEFAULT 0,
+      date_depot TEXT DEFAULT '',
+      date_echeance_instruction TEXT DEFAULT '',
+      qr_code_token TEXT NOT NULL UNIQUE,
+      pieces_json TEXT NOT NULL DEFAULT '[]',
+      notes TEXT DEFAULT '',
+      created_by TEXT DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
   `);
 
@@ -2112,10 +2136,284 @@ function saveMaterialsRatios(payload) {
   return getMaterialsRatios();
 }
 
+/* ==========================================================================
+   DOSSIERS PERMIS D'IMPLANTER & PERMIS DE BATIR (SQLite unifie)
+   ========================================================================== */
+const PERMIS_TYPES = ['implanter', 'batir'];
+const PERMIS_STATUSES = ['brouillon', 'depose', 'en_instruction', 'valide', 'rejete'];
+const PERMIS_PIECE_STATUSES = ['manquant', 'fourni', 'valide'];
+
+const PERMIS_CHECKLIST_TEMPLATES = {
+  implanter: [
+    { key: 'demande_timbree', label: 'Demande timbrée sur formulaire administratif', copies: '2 exemplaires' },
+    { key: 'certificat_urbanisme', label: 'Certificat d’urbanisme', copies: '2 exemplaires' },
+    { key: 'attestation_jouissance', label: 'Attestation de jouissance paisible (chef de quartier + 2 riverains)', copies: '2 exemplaires' },
+    { key: 'plan_situation', label: 'Plan de situation de la parcelle', copies: '2 exemplaires' },
+    { key: 'plan_sommaire', label: 'Plan sommaire de la construction (pré-remplissable depuis SIDI-CAM)', copies: '2 exemplaires' },
+    { key: 'devis_photos', label: 'Devis sommaire descriptif et estimatif + photos du site', copies: '2 exemplaires' },
+  ],
+  batir: [
+    { key: 'demande_timbree', label: 'Demande timbrée sur formulaire administratif', copies: 'Dossier complet' },
+    { key: 'titre_foncier', label: 'Titre foncier (ou certificat de propriété)', copies: 'Copie certifiée' },
+    { key: 'certificat_urbanisme', label: 'Certificat d’urbanisme', copies: 'En cours de validité' },
+    { key: 'plans_archi_onac', label: 'Plans architecturaux complets signés (visa validation ONAC)', copies: 'Jeu complet' },
+    { key: 'plans_structure_onigc', label: 'Plans de structure / note de calcul signés (visa validation ONIGC)', copies: 'Jeu complet' },
+    { key: 'devis_photos', label: 'Devis descriptif et estimatif + photos du site', copies: 'Dossier chiffré' },
+  ],
+};
+
+function addDaysIso(dateStr, days) {
+  if (!dateStr) return '';
+  const d = new Date(dateStr + 'T00:00:00Z');
+  if (Number.isNaN(d.getTime())) return '';
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+function normalizePermisPieces(typePermis, rawPieces) {
+  const tpl = PERMIS_CHECKLIST_TEMPLATES[typePermis === 'batir' ? 'batir' : 'implanter'];
+  let incoming = [];
+  if (Array.isArray(rawPieces)) {
+    incoming = rawPieces;
+  } else if (typeof rawPieces === 'string' && rawPieces.trim()) {
+    try {
+      const parsed = JSON.parse(rawPieces);
+      if (Array.isArray(parsed)) incoming = parsed;
+    } catch (_) {}
+  }
+  const byKey = new Map(incoming.map((item) => [item && item.key, item]));
+  return tpl.map((def) => {
+    const prev = byKey.get(def.key) || {};
+    const status = PERMIS_PIECE_STATUSES.includes(prev.status) ? prev.status : 'manquant';
+    return {
+      key: def.key,
+      label: def.label,
+      copies: def.copies,
+      status,
+      fileUrl: typeof prev.fileUrl === 'string' ? prev.fileUrl : '',
+      fileName: typeof prev.fileName === 'string' ? prev.fileName : '',
+      uploadedAt: typeof prev.uploadedAt === 'string' ? prev.uploadedAt : '',
+    };
+  });
+}
+
+function parseGpsCoords(raw) {
+  if (!raw) return null;
+  if (typeof raw === 'object' && raw.lat != null && raw.lng != null) {
+    const lat = Number(raw.lat);
+    const lng = Number(raw.lng);
+    return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
+  }
+  if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.lat != null && parsed.lng != null) {
+        const lat = Number(parsed.lat);
+        const lng = Number(parsed.lng);
+        return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
+      }
+    } catch (_) {
+      const parts = raw.split(',').map((s) => Number(s.trim()));
+      if (parts.length === 2 && Number.isFinite(parts[0]) && Number.isFinite(parts[1])) {
+        return { lat: parts[0], lng: parts[1] };
+      }
+    }
+  }
+  return null;
+}
+
+function mapPermisRow(row) {
+  if (!row) return null;
+  const pieces = normalizePermisPieces(row.type_permis, row.pieces_json);
+  const providedCount = pieces.filter((p) => p.status === 'fourni' || p.status === 'valide').length;
+  const validatedCount = pieces.filter((p) => p.status === 'valide').length;
+  const gps = parseGpsCoords(row.coordonnees_gps);
+  return {
+    id: row.id,
+    numeroDossier: row.numero_dossier,
+    projetId: row.projet_id || '',
+    typePermis: row.type_permis === 'batir' ? 'batir' : 'implanter',
+    mairieCible: row.mairie_cible || 'Mairie de Yaoundé 5',
+    demandeurNom: row.demandeur_nom || '',
+    demandeurContact: row.demandeur_contact || '',
+    coordonneesGps: gps,
+    statut: PERMIS_STATUSES.includes(row.statut) ? row.statut : 'brouillon',
+    montantEstimeTravaux: Number(row.montant_estime_travaux || 0),
+    taxeEstimee1Pct: Number(row.taxe_estimee_1pct || 0),
+    dateDepot: row.date_depot || '',
+    dateEcheanceInstruction: row.date_echeance_instruction || '',
+    qrCodeToken: row.qr_code_token,
+    pieces,
+    piecesProgress: {
+      total: pieces.length,
+      provided: providedCount,
+      validated: validatedCount,
+    },
+    notes: row.notes || '',
+    createdBy: row.created_by || '',
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function listPermisDossiers() {
+  const rows = db.prepare('SELECT * FROM dossiers_permis ORDER BY updated_at DESC, created_at DESC').all();
+  return rows.map(mapPermisRow);
+}
+
+function getPermisDossierById(id) {
+  const row = db.prepare('SELECT * FROM dossiers_permis WHERE id = ?').get(String(id || '').trim());
+  return mapPermisRow(row);
+}
+
+function getPermisDossierByToken(token) {
+  const clean = String(token || '').trim();
+  if (!clean) return null;
+  const row = db
+    .prepare('SELECT * FROM dossiers_permis WHERE qr_code_token = ? OR numero_dossier = ?')
+    .get(clean, clean);
+  return mapPermisRow(row);
+}
+
+function createPermisDossier(payload = {}, actor = '') {
+  const typePermis = payload.typePermis === 'batir' ? 'batir' : 'implanter';
+  const id = `PRM-${Date.now()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+  const year = new Date().getFullYear();
+  const prefix = typePermis === 'batir' ? 'MD-BAT' : 'MD-IMP';
+  const numeroDossier =
+    String(payload.numeroDossier || '').trim() ||
+    `${prefix}-${year}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+  const qrCodeToken =
+    String(payload.qrCodeToken || '').trim() ||
+    `SIDI-PRM-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+
+  const statut = PERMIS_STATUSES.includes(payload.statut) ? payload.statut : 'brouillon';
+  const montant = Math.max(0, Math.round(Number(payload.montantEstimeTravaux || 0)));
+  const taxe = Math.round(montant * 0.01);
+  const dateDepot = String(payload.dateDepot || '').trim() || (statut !== 'brouillon' ? new Date().toISOString().slice(0, 10) : '');
+  const defaultDays = typePermis === 'implanter' ? 15 : 45;
+  const dateEcheance =
+    String(payload.dateEcheanceInstruction || '').trim() ||
+    (dateDepot ? addDaysIso(dateDepot, defaultDays) : '');
+  const gps = parseGpsCoords(payload.coordonneesGps);
+  const pieces = normalizePermisPieces(typePermis, payload.pieces);
+
+  db.prepare(`
+    INSERT INTO dossiers_permis (
+      id, numero_dossier, projet_id, type_permis, mairie_cible,
+      demandeur_nom, demandeur_contact, coordonnees_gps, statut,
+      montant_estime_travaux, taxe_estimee_1pct, date_depot,
+      date_echeance_instruction, qr_code_token, pieces_json, notes, created_by
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    id,
+    numeroDossier,
+    String(payload.projetId || '').trim(),
+    typePermis,
+    String(payload.mairieCible || 'Mairie de Yaoundé 5').trim(),
+    String(payload.demandeurNom || '').trim(),
+    String(payload.demandeurContact || '').trim(),
+    gps ? JSON.stringify(gps) : '',
+    statut,
+    montant,
+    taxe,
+    dateDepot,
+    dateEcheance,
+    qrCodeToken,
+    JSON.stringify(pieces),
+    String(payload.notes || '').trim(),
+    String(actor || '').trim()
+  );
+
+  return getPermisDossierById(id);
+}
+
+function updatePermisDossier(id, payload = {}) {
+  const existing = db.prepare('SELECT * FROM dossiers_permis WHERE id = ?').get(String(id || '').trim());
+  if (!existing) return null;
+
+  const typePermis = payload.typePermis
+    ? (payload.typePermis === 'batir' ? 'batir' : 'implanter')
+    : existing.type_permis;
+  const statut = payload.statut && PERMIS_STATUSES.includes(payload.statut) ? payload.statut : existing.statut;
+  const montant =
+    payload.montantEstimeTravaux !== undefined
+      ? Math.max(0, Math.round(Number(payload.montantEstimeTravaux || 0)))
+      : Number(existing.montant_estime_travaux || 0);
+  const taxe = Math.round(montant * 0.01);
+
+  const dateDepot =
+    payload.dateDepot !== undefined
+      ? String(payload.dateDepot || '').trim()
+      : existing.date_depot || '';
+  const defaultDays = typePermis === 'implanter' ? 15 : 45;
+  let dateEcheance =
+    payload.dateEcheanceInstruction !== undefined
+      ? String(payload.dateEcheanceInstruction || '').trim()
+      : existing.date_echeance_instruction || '';
+  if (dateDepot && !dateEcheance) {
+    dateEcheance = addDaysIso(dateDepot, defaultDays);
+  }
+
+  const gps =
+    payload.coordonneesGps !== undefined
+      ? parseGpsCoords(payload.coordonneesGps)
+      : parseGpsCoords(existing.coordonnees_gps);
+
+  const pieces =
+    payload.pieces !== undefined
+      ? normalizePermisPieces(typePermis, payload.pieces)
+      : normalizePermisPieces(typePermis, existing.pieces_json);
+
+  db.prepare(`
+    UPDATE dossiers_permis SET
+      numero_dossier = ?,
+      projet_id = ?,
+      type_permis = ?,
+      mairie_cible = ?,
+      demandeur_nom = ?,
+      demandeur_contact = ?,
+      coordonnees_gps = ?,
+      statut = ?,
+      montant_estime_travaux = ?,
+      taxe_estimee_1pct = ?,
+      date_depot = ?,
+      date_echeance_instruction = ?,
+      pieces_json = ?,
+      notes = ?,
+      updated_at = datetime('now')
+    WHERE id = ?
+  `).run(
+    String(payload.numeroDossier || existing.numero_dossier).trim(),
+    payload.projetId !== undefined ? String(payload.projetId || '').trim() : existing.projet_id,
+    typePermis,
+    payload.mairieCible !== undefined ? String(payload.mairieCible || 'Mairie de Yaoundé 5').trim() : existing.mairie_cible,
+    payload.demandeurNom !== undefined ? String(payload.demandeurNom || '').trim() : existing.demandeur_nom,
+    payload.demandeurContact !== undefined ? String(payload.demandeurContact || '').trim() : existing.demandeur_contact,
+    gps ? JSON.stringify(gps) : '',
+    statut,
+    montant,
+    taxe,
+    dateDepot,
+    dateEcheance,
+    JSON.stringify(pieces),
+    payload.notes !== undefined ? String(payload.notes || '').trim() : existing.notes,
+    existing.id
+  );
+
+  return getPermisDossierById(existing.id);
+}
+
+function deletePermisDossier(id) {
+  const res = db.prepare('DELETE FROM dossiers_permis WHERE id = ?').run(String(id || '').trim());
+  return res.changes > 0;
+}
+
 module.exports = {
   DB_PATH,
   UPLOADS_PUBLIC_DIR,
   UPLOADS_DELIVERABLES_DIR,
+  UPLOADS_PERMIS_DIR,
   ENGINEERS_ONIGC,
   getAllProjects,
   getPublishedFrontProjects,
@@ -2173,4 +2471,11 @@ module.exports = {
   deleteStaffAccount,
   getAllValidators,
   trackClientOrder,
+  PERMIS_CHECKLIST_TEMPLATES,
+  listPermisDossiers,
+  getPermisDossierById,
+  getPermisDossierByToken,
+  createPermisDossier,
+  updatePermisDossier,
+  deletePermisDossier,
 };

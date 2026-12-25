@@ -325,10 +325,18 @@ function resolveStaticFilePath(pathname) {
     return null;
   }
 
-  const resolved = cleanPath.startsWith('/uploads/public/')
+  const isPublicUpload = cleanPath.startsWith('/uploads/public/');
+  const isPermisUpload = cleanPath.startsWith('/uploads/permis/');
+  const resolved = isPublicUpload
     ? path.resolve(store.UPLOADS_PUBLIC_DIR, '.' + cleanPath.slice('/uploads/public'.length))
-    : path.resolve(ROOT_DIR, '.' + cleanPath);
-  const allowedBase = cleanPath.startsWith('/uploads/public/') ? store.UPLOADS_PUBLIC_DIR : ROOT_DIR;
+    : isPermisUpload
+      ? path.resolve(store.UPLOADS_PERMIS_DIR, '.' + cleanPath.slice('/uploads/permis'.length))
+      : path.resolve(ROOT_DIR, '.' + cleanPath);
+  const allowedBase = isPublicUpload
+    ? store.UPLOADS_PUBLIC_DIR
+    : isPermisUpload
+      ? store.UPLOADS_PERMIS_DIR
+      : ROOT_DIR;
   if (!resolved.startsWith(allowedBase)) {
     return null;
   }
@@ -1140,10 +1148,77 @@ async function handleApi(req, res, urlObj) {
       }
     }
 
+    /* ==================== DOSSIERS PERMIS (IMPLANTER / BATIR) ==================== */
+    if (method === 'GET' && pathname === '/api/public/permis/verify') {
+      const token = searchParams.get('token') || searchParams.get('dossier') || '';
+      const dossier = store.getPermisDossierByToken(token);
+      if (!dossier) {
+        return sendJson(res, 404, { valid: false, error: 'Dossier permis introuvable.' }, null, req);
+      }
+      return sendJson(
+        res,
+        200,
+        {
+          valid: dossier.statut === 'valide',
+          dossier: {
+            numeroDossier: dossier.numeroDossier,
+            projetId: dossier.projetId,
+            typePermis: dossier.typePermis,
+            mairieCible: dossier.mairieCible,
+            statut: dossier.statut,
+            dateDepot: dossier.dateDepot,
+            dateEcheanceInstruction: dossier.dateEcheanceInstruction,
+            qrCodeToken: dossier.qrCodeToken,
+            piecesProgress: dossier.piecesProgress,
+            updatedAt: dossier.updatedAt,
+          },
+        },
+        null,
+        req
+      );
+    }
+
+    if (method === 'GET' && pathname === '/api/permis') {
+      if (!requireStaff(req, res, ['admin', 'engineer', 'onac', 'mairie'])) return;
+      return sendJson(res, 200, {
+        dossiers: store.listPermisDossiers(),
+        templates: store.PERMIS_CHECKLIST_TEMPLATES,
+      });
+    }
+
+    if (method === 'POST' && pathname === '/api/permis') {
+      const session = requireStaff(req, res, ['admin', 'engineer', 'onac', 'mairie']);
+      if (!session) return;
+      const body = await readJsonBody(req);
+      const dossier = store.createPermisDossier(body, session.account.email || session.account.name || 'staff');
+      return sendJson(res, 201, { dossier });
+    }
+
+    if (method === 'PATCH' && pathname.startsWith('/api/permis/')) {
+      if (!requireStaff(req, res, ['admin', 'engineer', 'onac', 'mairie'])) return;
+      const id = decodeURIComponent(pathname.slice('/api/permis/'.length));
+      const body = await readJsonBody(req);
+      const dossier = store.updatePermisDossier(id, body);
+      if (!dossier) return sendJson(res, 404, { error: 'Dossier permis introuvable.' });
+      return sendJson(res, 200, { dossier });
+    }
+
+    if (method === 'DELETE' && pathname.startsWith('/api/permis/')) {
+      if (!requireStaff(req, res, ['admin'])) return;
+      const id = decodeURIComponent(pathname.slice('/api/permis/'.length));
+      const ok = store.deletePermisDossier(id);
+      if (!ok) return sendJson(res, 404, { error: 'Dossier permis introuvable.' });
+      return sendJson(res, 200, { deleted: true, id });
+    }
+
     /* ==================== PROTECTED FILE UPLOADS & DELIVERABLES ==================== */
     if (method === 'POST' && pathname === '/api/uploads') {
-      if (!requireStaff(req, res, ['admin', 'engineer', 'onac'])) return;
-      const scope = searchParams.get('scope') === 'deliverable' ? 'deliverable' : 'public';
+      const rawScope = searchParams.get('scope');
+      const scope =
+        rawScope === 'deliverable' ? 'deliverable' : rawScope === 'permis' ? 'permis' : 'public';
+      const allowedRoles =
+        scope === 'permis' ? ['admin', 'engineer', 'onac', 'mairie'] : ['admin', 'engineer', 'onac'];
+      if (!requireStaff(req, res, allowedRoles)) return;
       const rawName = decodeURIComponent(req.headers['x-filename'] || searchParams.get('filename') || 'fichier.bin');
       const buffer = await readBinaryBody(req, MAX_UPLOAD_BYTES);
       if (!buffer || buffer.length === 0) {
@@ -1151,14 +1226,21 @@ async function handleApi(req, res, urlObj) {
       }
 
       const safeName = sanitizeFilename(rawName);
-      const targetDir = scope === 'deliverable' ? store.UPLOADS_DELIVERABLES_DIR : store.UPLOADS_PUBLIC_DIR;
+      const targetDir =
+        scope === 'deliverable'
+          ? store.UPLOADS_DELIVERABLES_DIR
+          : scope === 'permis'
+            ? store.UPLOADS_PERMIS_DIR
+            : store.UPLOADS_PUBLIC_DIR;
       const fullPath = path.join(targetDir, safeName);
       fs.writeFileSync(fullPath, buffer);
 
       const url =
         scope === 'deliverable'
           ? `/api/deliverables/${encodeURIComponent(safeName)}`
-          : `uploads/public/${safeName}`;
+          : scope === 'permis'
+            ? `uploads/permis/${safeName}`
+            : `uploads/public/${safeName}`;
 
       return sendJson(res, 201, {
         filename: safeName,

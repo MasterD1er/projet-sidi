@@ -562,6 +562,21 @@
   }
 
   /**
+   * Construit l'URL publique de vérification d'un dossier de Permis d'implanter / de bâtir.
+   */
+  function buildPermisVerifyUrl(token, baseOrigin) {
+    let origin = baseOrigin || '';
+    if (!origin && typeof window !== 'undefined' && window.location && window.location.origin) {
+      origin = window.location.origin;
+    }
+    const cleanOrigin = origin.replace(/\/+$/, '');
+    const tok = String(token || '').trim();
+    return tok
+      ? `${cleanOrigin}/verify-permis.html?token=${encodeURIComponent(tok)}`
+      : `${cleanOrigin}/verify-permis.html`;
+  }
+
+  /**
    * Génère un SVG scannable avec quiet zone (4 modules), niveau ECC H (~30 %),
    * couleur charte #042e38 sur #ffffff et logo Master Design centré avec pastille blanche.
    */
@@ -703,6 +718,7 @@
     generateQrMatrix,
     buildVerifyUrl,
     buildReceiptVerifyUrl,
+    buildPermisVerifyUrl,
     renderQrSvgString,
     renderQrCanvas,
     downloadQrPng,
