@@ -317,11 +317,21 @@
       const mainImg = proj.mainImage || (Array.isArray(proj.gallery) && proj.gallery[0]) || '';
       setDraft((prev) => {
         const nextPieces = prev.pieces.map((pc) => {
-          if (pc.key === 'plan_sommaire' && mainImg && !pc.fileUrl) {
-            return { ...pc, status: 'fourni', fileUrl: mainImg, fileName: `${proj.id}-plan-sommaire` };
+          if (pc.key === 'plan_sommaire' && !pc.fileUrl && !pc.fileName) {
+            return {
+              ...pc,
+              status: 'fourni',
+              fileUrl: mainImg,
+              fileName: `${proj.id} — Plan sommaire`,
+            };
           }
-          if (pc.key === 'devis_photos' && mainImg && !pc.fileUrl) {
-            return { ...pc, status: 'fourni', fileUrl: mainImg, fileName: `${proj.id}-dqe-visuel` };
+          if (pc.key === 'devis_photos' && !pc.fileUrl && !pc.fileName) {
+            return {
+              ...pc,
+              status: 'fourni',
+              fileUrl: mainImg,
+              fileName: `${proj.id} — Devis sommaire & photos`,
+            };
           }
           return pc;
         });
@@ -368,6 +378,17 @@
       } finally {
         setUploadingKey('');
       }
+    }
+
+    function handleClearPieceFile(pieceKey) {
+      setDraft((prev) => ({
+        ...prev,
+        pieces: prev.pieces.map((pc) =>
+          pc.key === pieceKey
+            ? { ...pc, status: 'manquant', fileUrl: '', fileName: '', uploadedAt: '' }
+            : pc
+        ),
+      }));
     }
 
     async function handleSaveDossier(e) {
@@ -816,14 +837,21 @@
                       </div>
                       <div className="text-[11px] text-[#6e695e]">
                         ${pc.copies}
-                        ${pc.fileUrl &&
-                        html` · <a href=${pc.fileUrl} target="_blank" rel="noopener" className="text-[#3d879b] underline font-semibold">
-                          📎 ${pc.fileName || 'Voir le fichier'}
-                        </a>`}
+                        ${pc.fileUrl
+                          ? html` · <a href=${pc.fileUrl} target="_blank" rel="noopener" className="text-[#3d879b] underline font-semibold">
+                              📎 ${pc.fileName || 'Voir le fichier'}
+                            </a>`
+                          : pc.fileName
+                            ? html` · <span className="text-[#3d879b] font-semibold">📎 ${pc.fileName}</span>`
+                            : pc.status !== 'manquant'
+                              ? html` · <span className="text-[#3d879b] font-semibold">
+                                  📎 ${pc.label} (déclaré ${pc.status === 'valide' ? 'validé' : 'fourni'})
+                                </span>`
+                              : null}
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <select
                         value=${pc.status}
                         onChange=${(e) =>
@@ -846,9 +874,25 @@
                           type="file"
                           accept=".pdf,image/*"
                           className="hidden"
-                          onChange=${(e) => handleUploadPiece(pc.key, e.target.files && e.target.files[0])}
+                          onChange=${(e) => {
+                            const f = e.target.files && e.target.files[0];
+                            e.target.value = '';
+                            if (f) handleUploadPiece(pc.key, f);
+                          }}
                         />
                       </label>
+
+                      ${(pc.fileUrl || pc.fileName || pc.status !== 'manquant') &&
+                      html`
+                        <button
+                          type="button"
+                          title="Annuler la pièce téléversée et réinitialiser"
+                          onClick=${() => handleClearPieceFile(pc.key)}
+                          className="px-2 py-1 rounded border border-red-200 bg-red-50 text-red-700 text-[11px] font-semibold hover:bg-red-100 transition"
+                        >
+                          ✕ Annuler
+                        </button>
+                      `}
                     </div>
                   </div>
                 `)}
