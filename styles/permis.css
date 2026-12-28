@@ -1,0 +1,344 @@
+/**
+ * SIDI-CAM — Styles du parcours guidé « Demande de permis d'Implanter/Bâtir »
+ * Charte Master Design SARL : #042e38, #3d879b, #6e695e, #939598, #333334, #ffffff
+ */
+.permis-hero {
+  background: var(--md-anthracite-blue);
+  color: var(--md-white);
+  padding: 28px 0 32px;
+  border-bottom: 4px solid var(--md-dark-cyan);
+}
+
+.permis-hero-eyebrow {
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  letter-spacing: 0.1em;
+  color: #7fd0e6;
+  text-transform: uppercase;
+}
+
+.permis-hero h1 {
+  margin: 6px 0 6px;
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 2.8vw, 2.15rem);
+  text-transform: uppercase;
+  color: var(--md-white);
+}
+
+.permis-hero p {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.84);
+  font-size: 0.94rem;
+  max-width: 720px;
+}
+
+.permis-layout {
+  display: grid;
+  grid-template-columns: 310px 1fr;
+  gap: 24px;
+  padding: 28px 0 56px;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .permis-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Menu vertical pas à pas */
+.permis-stepper-aside {
+  background: var(--md-white);
+  border: 1px solid rgba(4, 46, 56, 0.14);
+  border-top: 4px solid var(--md-dark-cyan);
+  border-radius: 12px;
+  padding: 18px;
+  position: sticky;
+  top: 86px;
+  box-shadow: 0 6px 20px rgba(4, 46, 56, 0.06);
+}
+
+@media (max-width: 900px) {
+  .permis-stepper-aside {
+    position: static;
+  }
+}
+
+.permis-stepper-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.permis-stepper-title {
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  text-transform: uppercase;
+  color: var(--md-anthracite-blue);
+  letter-spacing: 0.04em;
+}
+
+.permis-progress-track {
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(4, 46, 56, 0.1);
+  overflow: hidden;
+  margin-bottom: 16px;
+}
+
+.permis-progress-fill {
+  height: 100%;
+  background: var(--md-dark-cyan);
+  transition: width 0.25s ease;
+}
+
+.permis-vmenu {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  position: relative;
+}
+
+.permis-vstep {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 11px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(4, 46, 56, 0.12);
+  background: #f6f9fa;
+  color: var(--md-anthracite-blue);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
+}
+
+.permis-vstep:hover:not(:disabled) {
+  border-color: var(--md-dark-cyan);
+  background: #eef5f7;
+}
+
+.permis-vstep.is-active {
+  background: var(--md-anthracite-blue);
+  border-color: var(--md-anthracite-blue);
+  color: var(--md-white);
+  box-shadow: 0 6px 14px rgba(4, 46, 56, 0.18);
+}
+
+.permis-vstep.is-done {
+  background: rgba(61, 135, 155, 0.1);
+  border-color: rgba(61, 135, 155, 0.45);
+}
+
+.permis-vstep:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.permis-vstep-num {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-size: 0.85rem;
+  font-weight: 700;
+  flex-shrink: 0;
+  background: var(--md-white);
+  color: var(--md-anthracite-blue);
+  border: 2px solid rgba(4, 46, 56, 0.2);
+}
+
+.permis-vstep.is-active .permis-vstep-num {
+  background: var(--md-dark-cyan);
+  color: var(--md-white);
+  border-color: var(--md-white);
+}
+
+.permis-vstep.is-done .permis-vstep-num {
+  background: var(--md-dark-cyan);
+  color: var(--md-white);
+  border-color: var(--md-dark-cyan);
+}
+
+.permis-vstep-label {
+  font-size: 0.86rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.permis-vstep-sub {
+  font-size: 0.74rem;
+  opacity: 0.78;
+  margin-top: 2px;
+}
+
+.permis-dossier-pill {
+  margin-top: 16px;
+  padding: 12px;
+  border-radius: 8px;
+  background: rgba(4, 46, 56, 0.05);
+  border: 1px solid rgba(4, 46, 56, 0.12);
+  font-size: 0.78rem;
+  color: var(--md-anthracite-blue);
+  display: grid;
+  gap: 4px;
+}
+
+/* Panneau principal de l'étape */
+.permis-stage-card {
+  background: var(--md-white);
+  border: 1px solid rgba(4, 46, 56, 0.14);
+  border-radius: 12px;
+  padding: 24px;
+  box-shadow: 0 6px 22px rgba(4, 46, 56, 0.06);
+}
+
+.permis-stage-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 14px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid rgba(4, 46, 56, 0.12);
+}
+
+.permis-stage-kicker {
+  font-family: var(--font-display);
+  font-size: 0.76rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--md-dark-cyan);
+}
+
+.permis-stage-title {
+  margin: 4px 0 0;
+  font-family: var(--font-display);
+  font-size: 1.4rem;
+  color: var(--md-anthracite-blue);
+  text-transform: uppercase;
+}
+
+.permis-choice-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 12px;
+  margin: 12px 0 18px;
+}
+
+.permis-choice-card {
+  border: 2px solid rgba(4, 46, 56, 0.16);
+  border-radius: 10px;
+  padding: 14px;
+  background: #f8fbfc;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.permis-choice-card.is-selected {
+  border-color: var(--md-dark-cyan);
+  background: rgba(61, 135, 155, 0.1);
+}
+
+.permis-piece-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(4, 46, 56, 0.14);
+  background: #f8fbfc;
+  margin-bottom: 9px;
+}
+
+.permis-piece-row.is-provided {
+  border-color: rgba(61, 135, 155, 0.45);
+  background: rgba(61, 135, 155, 0.07);
+}
+
+.permis-fee-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  margin: 14px 0;
+}
+
+.permis-fee-table th,
+.permis-fee-table td {
+  padding: 10px 8px;
+  border-bottom: 1px solid rgba(4, 46, 56, 0.1);
+  text-align: left;
+}
+
+.permis-fee-table td:last-child {
+  text-align: right;
+  font-weight: 700;
+  color: var(--md-anthracite-blue);
+}
+
+.permis-bank-box {
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(4, 46, 56, 0.18);
+  background: #f4f7f8;
+  font-size: 0.86rem;
+  color: var(--md-anthracite-blue);
+  display: grid;
+  gap: 4px;
+  margin-bottom: 16px;
+}
+
+.permis-stage-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(4, 46, 56, 0.12);
+}
+
+.permis-alert {
+  padding: 11px 14px;
+  border-radius: 8px;
+  font-size: 0.84rem;
+  margin-bottom: 14px;
+  border: 1px solid rgba(61, 135, 155, 0.45);
+  background: rgba(61, 135, 155, 0.1);
+  color: var(--md-anthracite-blue);
+}
+
+.permis-alert--warn {
+  border-color: rgba(110, 105, 94, 0.5);
+  background: rgba(110, 105, 94, 0.1);
+  color: var(--md-surface-dark);
+}
+
+.permis-qr-panel {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 18px;
+  align-items: center;
+  padding: 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(61, 135, 155, 0.4);
+  background: rgba(61, 135, 155, 0.08);
+  margin-top: 14px;
+}
+
+@media (max-width: 600px) {
+  .permis-qr-panel {
+    grid-template-columns: 1fr;
+  }
+}

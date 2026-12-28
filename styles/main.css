@@ -1124,6 +1124,52 @@ h3,
   background-color: rgba(61, 135, 155, 0.06);
 }
 
+.flex-option-wrapper {
+  display: flex;
+  flex-direction: column;
+}
+
+.flex-option-wrapper.is-selected .flex-option-card {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.flex-option-note-box {
+  padding: 10px 14px 12px;
+  background-color: rgba(61, 135, 155, 0.06);
+  border: 1.5px solid var(--md-dark-cyan);
+  border-top: 1px dashed rgba(61, 135, 155, 0.45);
+  border-bottom-left-radius: var(--radius-md);
+  border-bottom-right-radius: var(--radius-md);
+}
+
+.flex-option-note-label {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--md-anthracite-blue);
+  margin-bottom: 6px;
+}
+
+.flex-option-textarea {
+  width: 100%;
+  min-height: 58px;
+  padding: 8px 10px;
+  border: 1px solid rgba(4, 46, 56, 0.25);
+  border-radius: var(--radius-sm);
+  background-color: var(--md-white);
+  color: var(--md-surface-dark);
+  font-family: inherit;
+  font-size: 0.84rem;
+  resize: vertical;
+}
+
+.flex-option-textarea:focus {
+  outline: none;
+  border-color: var(--md-dark-cyan);
+  box-shadow: 0 0 0 2px rgba(61, 135, 155, 0.18);
+}
+
 .flex-option-left {
   display: flex;
   align-items: flex-start;

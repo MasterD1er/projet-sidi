@@ -23,6 +23,7 @@ const {
 const {
   DEFAULT_MAIN_IMAGE,
   DELIVERABLE_LABELS,
+  CAO_FORMAT_OPTIONS,
   ORDER_STATUSES,
   LEAD_STATUSES,
   MUNICIPALITY_VERDICTS,
@@ -293,10 +294,44 @@ function initSchema() {
       delai_completude_jours INTEGER NOT NULL DEFAULT 14,
       qr_code_token TEXT NOT NULL UNIQUE,
       pieces_json TEXT NOT NULL DEFAULT '[]',
+      frais_dossier_details_json TEXT NOT NULL DEFAULT '{}',
+      total_a_payer_mairie INTEGER NOT NULL DEFAULT 0,
+      paiement_mairie_statut TEXT NOT NULL DEFAULT 'non_paye',
       notes TEXT DEFAULT '',
       created_by TEXT DEFAULT '',
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS mairie_accounts (
+      id TEXT PRIMARY KEY,
+      mairie_nom TEXT NOT NULL UNIQUE,
+      banque_nom TEXT NOT NULL DEFAULT 'Trésor Public / CCA Bank',
+      intitule_compte TEXT NOT NULL DEFAULT '',
+      rib_iban TEXT NOT NULL DEFAULT '',
+      code_guichet TEXT DEFAULT '',
+      frais_timbre_fcfa INTEGER NOT NULL DEFAULT 3000,
+      frais_visite_implanter_fcfa INTEGER NOT NULL DEFAULT 15000,
+      frais_visite_batir_fcfa INTEGER NOT NULL DEFAULT 25000,
+      actif INTEGER NOT NULL DEFAULT 1,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS paiements_mairie (
+      id TEXT PRIMARY KEY,
+      dossier_id TEXT NOT NULL,
+      numero_dossier TEXT NOT NULL,
+      mairie_cible TEXT NOT NULL,
+      beneficiaire_compte TEXT NOT NULL,
+      beneficiaire_banque TEXT NOT NULL,
+      beneficiaire_intitule TEXT NOT NULL,
+      montant_fcfa INTEGER NOT NULL,
+      canal TEXT NOT NULL DEFAULT 'bank',
+      reference_bancaire TEXT DEFAULT '',
+      statut TEXT NOT NULL DEFAULT 'pending',
+      quittance_token TEXT NOT NULL,
+      paid_at TEXT DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
   `);
 
@@ -310,6 +345,26 @@ function initSchema() {
   }
   if (!permisCols.includes('delai_completude_jours')) {
     db.exec('ALTER TABLE dossiers_permis ADD COLUMN delai_completude_jours INTEGER NOT NULL DEFAULT 14');
+  }
+  if (!permisCols.includes('frais_dossier_details_json')) {
+    db.exec("ALTER TABLE dossiers_permis ADD COLUMN frais_dossier_details_json TEXT NOT NULL DEFAULT '{}'");
+  }
+  if (!permisCols.includes('total_a_payer_mairie')) {
+    db.exec('ALTER TABLE dossiers_permis ADD COLUMN total_a_payer_mairie INTEGER NOT NULL DEFAULT 0');
+  }
+  if (!permisCols.includes('paiement_mairie_statut')) {
+    db.exec("ALTER TABLE dossiers_permis ADD COLUMN paiement_mairie_statut TEXT NOT NULL DEFAULT 'non_paye'");
+  }
+
+  // Seed default Mairie treasury accounts if empty
+  const mairieCount = db.prepare('SELECT COUNT(*) AS c FROM mairie_accounts').get().c;
+  if (mairieCount === 0) {
+    const stmt = db.prepare(`
+      INSERT INTO mairie_accounts (id, mairie_nom, banque_nom, intitule_compte, rib_iban, code_guichet, frais_timbre_fcfa, frais_visite_implanter_fcfa, frais_visite_batir_fcfa, actif)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+    `);
+    stmt.run('MAIRIE-YDE5', 'Mairie de Yaoundé 5', 'Trésor Public / CCA Bank Cameroun', 'Recette Municipale — Mairie de Yaoundé 5', 'CM21 10039 00005 00045128901 44', 'YDE5-REC', 3000, 15000, 25000);
+    stmt.run('MAIRIE-CUY', 'Communauté Urbaine de Yaoundé', 'Trésor Public / Afriland First Bank', 'Recette Principale — Communauté Urbaine de Yaoundé', 'CM21 10005 00001 00192837401 18', 'CUY-REC', 3000, 15000, 25000);
   }
 
   // Safe schema migration for materials_ratios if created with older columns
@@ -1694,6 +1749,44 @@ function buildSignedDeliverablesForOrder(order, proj) {
   if (!canDownload) return deliverableLinks;
 
   Object.keys(DELIVERABLE_LABELS).forEach((k) => {
+    if (k === 'dwg') {
+      const dwgFormats =
+        proj.deliverables.dwgFormats && typeof proj.deliverables.dwgFormats === 'object'
+          ? proj.deliverables.dwgFormats
+          : {};
+      const formatKeys = Object.keys(dwgFormats).filter((fk) => dwgFormats[fk]);
+      if (formatKeys.length > 0) {
+        formatKeys.forEach((fk) => {
+          const val = dwgFormats[fk];
+          const fmtMeta = (CAO_FORMAT_OPTIONS || []).find((o) => o.key === fk);
+          const fmtLabel = fmtMeta ? fmtMeta.label : fk.toUpperCase();
+          if (String(val).startsWith('/api/deliverables/')) {
+            const fname = decodeURIComponent(val.split('/').pop());
+            deliverableLinks.push({
+              key: `dwg:${fk}`,
+              format: fk,
+              formatLabel: fmtLabel,
+              label: `Source CAO modifiable — ${fmtLabel}`,
+              filename: fname,
+              downloadUrl: auth.signDeliverableUrl(fname, order.id, 1800),
+              ready: true,
+            });
+          } else {
+            deliverableLinks.push({
+              key: `dwg:${fk}`,
+              format: fk,
+              formatLabel: fmtLabel,
+              label: `Source CAO modifiable — ${fmtLabel}`,
+              filename: String(val),
+              downloadUrl: null,
+              ready: false,
+            });
+          }
+        });
+        return;
+      }
+    }
+
     const val = proj.deliverables[k];
     if (!val) return;
     if (String(val).startsWith('/api/deliverables/')) {
@@ -2267,6 +2360,17 @@ function mapPermisRow(row) {
   const daysRemaining = diffDaysIso(dateLimiteCompletude, todayIso);
   const statut = PERMIS_STATUSES.includes(row.statut) ? row.statut : 'a_completer';
   const isOverdue = Boolean(!isComplete && daysRemaining !== null && daysRemaining < 0);
+  const devisPiece = pieces.find((p) => p.key === 'devis_photos');
+  const devisUploaded = Boolean(devisPiece && (devisPiece.status === 'fourni' || devisPiece.status === 'valide'));
+  const feeBreakdown = computeMairieFees(
+    row.type_permis === 'batir' ? 'batir' : 'implanter',
+    Number(row.montant_estime_travaux || 0),
+    row.mairie_cible || 'Mairie de Yaoundé 5'
+  );
+  const mairieAccount = getMairieAccountByName(row.mairie_cible || 'Mairie de Yaoundé 5');
+  const latestMairiePay = db
+    .prepare('SELECT * FROM paiements_mairie WHERE dossier_id = ? ORDER BY created_at DESC LIMIT 1')
+    .get(row.id);
 
   return {
     id: row.id,
@@ -2281,6 +2385,12 @@ function mapPermisRow(row) {
     statut,
     montantEstimeTravaux: Number(row.montant_estime_travaux || 0),
     taxeEstimee1Pct: Number(row.taxe_estimee_1pct || 0),
+    devisUploaded,
+    mairieFeeBreakdown: feeBreakdown,
+    totalAPayerMairie: Number(row.total_a_payer_mairie || feeBreakdown.totalAPayerMairie),
+    paiementMairieStatut: row.paiement_mairie_statut || 'non_paye',
+    mairieBankAccount: mairieAccount,
+    latestMairiePayment: latestMairiePay ? mapMairiePaymentRow(latestMairiePay) : null,
     dateDepot: row.date_depot || '',
     dateEcheanceInstruction: row.date_echeance_instruction || '',
     dateLimiteCompletude,
@@ -2357,6 +2467,8 @@ function createPermisDossier(payload = {}, actor = '') {
     String(payload.dateEcheanceInstruction || '').trim() ||
     (dateDepot ? addDaysIso(dateDepot, defaultDays) : '');
   const gps = parseGpsCoords(payload.coordonneesGps);
+  const mairieCible = String(payload.mairieCible || 'Mairie de Yaoundé 5').trim();
+  const feeBreakdown = computeMairieFees(typePermis, montant, mairieCible);
 
   db.prepare(`
     INSERT INTO dossiers_permis (
@@ -2364,15 +2476,16 @@ function createPermisDossier(payload = {}, actor = '') {
       demandeur_nom, demandeur_contact, coordonnees_gps, statut,
       montant_estime_travaux, taxe_estimee_1pct, date_depot,
       date_echeance_instruction, date_limite_completude, delai_completude_jours,
-      qr_code_token, pieces_json, notes, created_by
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      qr_code_token, pieces_json, frais_dossier_details_json, total_a_payer_mairie,
+      paiement_mairie_statut, notes, created_by
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     id,
     numeroDossier,
     String(payload.projetId || '').trim(),
     String(payload.orderId || '').trim(),
     typePermis,
-    String(payload.mairieCible || 'Mairie de Yaoundé 5').trim(),
+    mairieCible,
     String(payload.demandeurNom || '').trim(),
     String(payload.demandeurContact || '').trim(),
     gps ? JSON.stringify(gps) : '',
@@ -2385,6 +2498,9 @@ function createPermisDossier(payload = {}, actor = '') {
     delaiCompletudeJours,
     qrCodeToken,
     JSON.stringify(pieces),
+    JSON.stringify(feeBreakdown),
+    feeBreakdown.totalAPayerMairie,
+    'non_paye',
     String(payload.notes || '').trim(),
     String(actor || '').trim()
   );
@@ -2449,6 +2565,12 @@ function updatePermisDossier(id, payload = {}) {
       ? parseGpsCoords(payload.coordonneesGps)
       : parseGpsCoords(existing.coordonnees_gps);
 
+  const nextMairieCible =
+    payload.mairieCible !== undefined
+      ? String(payload.mairieCible || 'Mairie de Yaoundé 5').trim()
+      : existing.mairie_cible;
+  const feeBreakdown = computeMairieFees(typePermis, montant, nextMairieCible);
+
   db.prepare(`
     UPDATE dossiers_permis SET
       numero_dossier = ?,
@@ -2467,6 +2589,8 @@ function updatePermisDossier(id, payload = {}) {
       date_limite_completude = ?,
       delai_completude_jours = ?,
       pieces_json = ?,
+      frais_dossier_details_json = ?,
+      total_a_payer_mairie = ?,
       notes = ?,
       updated_at = datetime('now')
     WHERE id = ?
@@ -2475,7 +2599,7 @@ function updatePermisDossier(id, payload = {}) {
     payload.projetId !== undefined ? String(payload.projetId || '').trim() : existing.projet_id,
     payload.orderId !== undefined ? String(payload.orderId || '').trim() : (existing.order_id || ''),
     typePermis,
-    payload.mairieCible !== undefined ? String(payload.mairieCible || 'Mairie de Yaoundé 5').trim() : existing.mairie_cible,
+    nextMairieCible,
     payload.demandeurNom !== undefined ? String(payload.demandeurNom || '').trim() : existing.demandeur_nom,
     payload.demandeurContact !== undefined ? String(payload.demandeurContact || '').trim() : existing.demandeur_contact,
     gps ? JSON.stringify(gps) : '',
@@ -2487,6 +2611,8 @@ function updatePermisDossier(id, payload = {}) {
     dateLimiteCompletude,
     delaiCompletudeJours,
     JSON.stringify(pieces),
+    JSON.stringify(feeBreakdown),
+    feeBreakdown.totalAPayerMairie,
     payload.notes !== undefined ? String(payload.notes || '').trim() : existing.notes,
     existing.id
   );
@@ -2558,7 +2684,214 @@ function uploadClientPermisPiece(token, pieceKey, fileMeta = {}) {
         }
       : pc
   );
-  return updatePermisDossier(existing.id, { pieces: updatedPieces });
+  const patch = { pieces: updatedPieces };
+  if (fileMeta.montantEstimeTravaux !== undefined && Number(fileMeta.montantEstimeTravaux) > 0) {
+    patch.montantEstimeTravaux = Math.round(Number(fileMeta.montantEstimeTravaux));
+  }
+  return updatePermisDossier(existing.id, patch);
+}
+
+function mapMairieAccountRow(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    mairieNom: row.mairie_nom,
+    banqueNom: row.banque_nom || 'Trésor Public / CCA Bank Cameroun',
+    intituleCompte: row.intitule_compte || `Recette Municipale — ${row.mairie_nom}`,
+    ribIban: row.rib_iban || '',
+    codeGuichet: row.code_guichet || '',
+    fraisTimbreFcfa: Number(row.frais_timbre_fcfa ?? 3000),
+    fraisVisiteImplanterFcfa: Number(row.frais_visite_implanter_fcfa ?? 15000),
+    fraisVisiteBatirFcfa: Number(row.frais_visite_batir_fcfa ?? 25000),
+    actif: Boolean(row.actif),
+    updatedAt: row.updated_at,
+  };
+}
+
+function getMairieAccountByName(mairieNom) {
+  const clean = String(mairieNom || '').trim();
+  let row = clean
+    ? db.prepare('SELECT * FROM mairie_accounts WHERE lower(mairie_nom) = lower(?) LIMIT 1').get(clean)
+    : null;
+  if (!row && clean) {
+    row = db
+      .prepare('SELECT * FROM mairie_accounts WHERE lower(mairie_nom) LIKE ? LIMIT 1')
+      .get(`%${clean.toLowerCase()}%`);
+  }
+  if (!row) {
+    row = db.prepare('SELECT * FROM mairie_accounts WHERE actif = 1 ORDER BY id LIMIT 1').get();
+  }
+  return (
+    mapMairieAccountRow(row) || {
+      id: 'MAIRIE-DEFAULT',
+      mairieNom: clean || 'Mairie de Yaoundé 5',
+      banqueNom: 'Trésor Public / CCA Bank Cameroun',
+      intituleCompte: `Recette Municipale — ${clean || 'Mairie de Yaoundé 5'}`,
+      ribIban: 'CM21 10039 00005 00045128901 44',
+      codeGuichet: 'REC-MUN',
+      fraisTimbreFcfa: 3000,
+      fraisVisiteImplanterFcfa: 15000,
+      fraisVisiteBatirFcfa: 25000,
+      actif: true,
+    }
+  );
+}
+
+function listMairieAccounts() {
+  return db.prepare('SELECT * FROM mairie_accounts ORDER BY mairie_nom ASC').all().map(mapMairieAccountRow);
+}
+
+function upsertMairieAccount(payload = {}) {
+  const mairieNom = String(payload.mairieNom || '').trim();
+  if (!mairieNom) throw new Error('Le nom de la mairie est requis.');
+  const existing = db.prepare('SELECT * FROM mairie_accounts WHERE lower(mairie_nom) = lower(?)').get(mairieNom);
+  const id = (existing && existing.id) || String(payload.id || '').trim() || `MAIRIE-${Date.now()}`;
+  const banqueNom = String(payload.banqueNom || (existing && existing.banque_nom) || 'Trésor Public / CCA Bank Cameroun').trim();
+  const intituleCompte = String(payload.intituleCompte || (existing && existing.intitule_compte) || `Recette Municipale — ${mairieNom}`).trim();
+  const ribIban = String(payload.ribIban || (existing && existing.rib_iban) || '').trim();
+  const codeGuichet = String(payload.codeGuichet || (existing && existing.code_guichet) || '').trim();
+  const fraisTimbre = Math.max(0, Math.round(Number(payload.fraisTimbreFcfa ?? (existing ? existing.frais_timbre_fcfa : 3000))));
+  const fraisImplanter = Math.max(0, Math.round(Number(payload.fraisVisiteImplanterFcfa ?? (existing ? existing.frais_visite_implanter_fcfa : 15000))));
+  const fraisBatir = Math.max(0, Math.round(Number(payload.fraisVisiteBatirFcfa ?? (existing ? existing.frais_visite_batir_fcfa : 25000))));
+
+  if (existing) {
+    db.prepare(`
+      UPDATE mairie_accounts SET
+        banque_nom = ?, intitule_compte = ?, rib_iban = ?, code_guichet = ?,
+        frais_timbre_fcfa = ?, frais_visite_implanter_fcfa = ?, frais_visite_batir_fcfa = ?,
+        updated_at = datetime('now')
+      WHERE id = ?
+    `).run(banqueNom, intituleCompte, ribIban, codeGuichet, fraisTimbre, fraisImplanter, fraisBatir, existing.id);
+  } else {
+    db.prepare(`
+      INSERT INTO mairie_accounts (id, mairie_nom, banque_nom, intitule_compte, rib_iban, code_guichet, frais_timbre_fcfa, frais_visite_implanter_fcfa, frais_visite_batir_fcfa, actif)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+    `).run(id, mairieNom, banqueNom, intituleCompte, ribIban, codeGuichet, fraisTimbre, fraisImplanter, fraisBatir);
+  }
+  return getMairieAccountByName(mairieNom);
+}
+
+function computeMairieFees(typePermis, montantEstimeTravaux, mairieCible) {
+  const acc = getMairieAccountByName(mairieCible);
+  const montant = Math.max(0, Math.round(Number(montantEstimeTravaux || 0)));
+  const taxe1Pct = Math.round(montant * 0.01);
+  const fraisTimbre = Number(acc.fraisTimbreFcfa || 3000);
+  const fraisEtudeVisite =
+    typePermis === 'batir' ? Number(acc.fraisVisiteBatirFcfa || 25000) : Number(acc.fraisVisiteImplanterFcfa || 15000);
+  const totalAPayerMairie = taxe1Pct + fraisTimbre + fraisEtudeVisite;
+  return {
+    montantEstimeTravaux: montant,
+    taxe1Pct,
+    fraisTimbre,
+    fraisEtudeVisite,
+    totalAPayerMairie,
+  };
+}
+
+function mapMairiePaymentRow(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    dossierId: row.dossier_id,
+    numeroDossier: row.numero_dossier,
+    mairieCible: row.mairie_cible,
+    beneficiaireCompte: row.beneficiaire_compte,
+    beneficiaireBanque: row.beneficiaire_banque,
+    beneficiaireIntitule: row.beneficiaire_intitule,
+    montantFcfa: Number(row.montant_fcfa || 0),
+    canal: row.canal || 'bank',
+    referenceBancaire: row.reference_bancaire || '',
+    statut: row.statut || 'pending',
+    quittanceToken: row.quittance_token,
+    paidAt: row.paid_at || '',
+    createdAt: row.created_at,
+  };
+}
+
+function initiateMairiePayment(token, payload = {}) {
+  const dossier = getPermisDossierByToken(token);
+  if (!dossier) return null;
+  const account = getMairieAccountByName(dossier.mairieCible);
+  if (!account.ribIban) {
+    throw new Error(`Aucun compte bancaire configuré pour ${dossier.mairieCible}.`);
+  }
+  const montantFcfa = Math.max(0, Number(dossier.totalAPayerMairie || 0));
+  if (montantFcfa <= 0) {
+    throw new Error('Le montant des frais Mairie est nul.');
+  }
+
+  const payId = `PAY-MAIRIE-${Date.now()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+  const quittanceToken = `QTT-${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
+  const canal = String(payload.canal || 'bank').trim();
+  const referenceBancaire =
+    String(payload.referenceBancaire || '').trim() ||
+    `VIR-MUN-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+  const autoConfirm = Boolean(payload.autoConfirm);
+  const statut = autoConfirm ? 'paid' : 'pending';
+  const paidAt = autoConfirm ? new Date().toISOString() : '';
+
+  db.prepare(`
+    INSERT INTO paiements_mairie (
+      id, dossier_id, numero_dossier, mairie_cible,
+      beneficiaire_compte, beneficiaire_banque, beneficiaire_intitule,
+      montant_fcfa, canal, reference_bancaire, statut, quittance_token, paid_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    payId,
+    dossier.id,
+    dossier.numeroDossier,
+    dossier.mairieCible,
+    account.ribIban,
+    account.banqueNom,
+    account.intituleCompte,
+    montantFcfa,
+    canal,
+    referenceBancaire,
+    statut,
+    quittanceToken,
+    paidAt
+  );
+
+  db.prepare("UPDATE dossiers_permis SET paiement_mairie_statut = ?, updated_at = datetime('now') WHERE id = ?").run(
+    autoConfirm ? 'paye' : 'en_attente',
+    dossier.id
+  );
+
+  return {
+    payment: getMairiePaymentById(payId),
+    dossier: getPermisDossierById(dossier.id),
+  };
+}
+
+function confirmMairiePayment(paymentId, referenceBancaire) {
+  const row = db.prepare('SELECT * FROM paiements_mairie WHERE id = ?').get(String(paymentId || '').trim());
+  if (!row) return null;
+  const nowIso = new Date().toISOString();
+  const nextRef = String(referenceBancaire || row.reference_bancaire || '').trim();
+  db.prepare("UPDATE paiements_mairie SET statut = 'paid', reference_bancaire = ?, paid_at = ? WHERE id = ?").run(
+    nextRef,
+    nowIso,
+    row.id
+  );
+  db.prepare("UPDATE dossiers_permis SET paiement_mairie_statut = 'paye', updated_at = datetime('now') WHERE id = ?").run(
+    row.dossier_id
+  );
+  return {
+    payment: getMairiePaymentById(row.id),
+    dossier: getPermisDossierById(row.dossier_id),
+  };
+}
+
+function getMairiePaymentById(id) {
+  const row = db.prepare('SELECT * FROM paiements_mairie WHERE id = ?').get(String(id || '').trim());
+  return mapMairiePaymentRow(row);
+}
+
+function listMairiePayments(dossierId) {
+  const rows = dossierId
+    ? db.prepare('SELECT * FROM paiements_mairie WHERE dossier_id = ? ORDER BY created_at DESC').all(String(dossierId))
+    : db.prepare('SELECT * FROM paiements_mairie ORDER BY created_at DESC').all();
+  return rows.map(mapMairiePaymentRow);
 }
 
 function deletePermisDossier(id) {
@@ -2637,4 +2970,12 @@ module.exports = {
   deletePermisDossier,
   getOrCreateClientPermisDossier,
   uploadClientPermisPiece,
+  listMairieAccounts,
+  getMairieAccountByName,
+  upsertMairieAccount,
+  computeMairieFees,
+  initiateMairiePayment,
+  confirmMairiePayment,
+  getMairiePaymentById,
+  listMairiePayments,
 };

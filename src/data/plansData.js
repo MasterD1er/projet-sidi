@@ -89,6 +89,15 @@
     dqe: 'Devis Quantitatif & Estimatif (DQE Excel/PDF)',
   };
 
+  const CAO_FORMAT_OPTIONS = [
+    { key: 'dwg', label: 'AutoCAD (.dwg)', accept: '.dwg' },
+    { key: 'rvt', label: 'Autodesk Revit (.rvt)', accept: '.rvt' },
+    { key: 'pln', label: 'ArchiCAD (.pln)', accept: '.pln' },
+    { key: 'dxf', label: 'DXF Universel (.dxf)', accept: '.dxf' },
+    { key: 'ifc', label: 'BIM / IFC (.ifc)', accept: '.ifc' },
+    { key: 'skp', label: 'SketchUp (.skp)', accept: '.skp' },
+  ];
+
   const ORDER_STATUSES = [
     'En attente de paiement',
     'Payé',
@@ -1047,6 +1056,7 @@
     CONSTRUCTIVE_SYSTEMS,
     FOUNDATION_TYPES,
     DELIVERABLE_LABELS,
+    CAO_FORMAT_OPTIONS,
     ORDER_STATUSES,
     LEAD_STATUSES,
     MUNICIPALITY_VERDICTS,

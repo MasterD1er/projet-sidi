@@ -110,16 +110,41 @@
               <div style="font-size:0.78rem;font-weight:700;text-transform:uppercase;color:#042e38;margin-bottom:8px;">Téléchargement sécurisé du dossier (liens valables 30 min)</div>
               ${
                 o.deliverables && o.deliverables.length > 0
-                  ? o.deliverables
-                      .map((d) =>
-                        d.downloadUrl
-                          ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;background:#f5f7f8;border-radius:6px;margin-bottom:6px;font-size:0.82rem;">
-                               <span>✓ ${escTrack(d.label)}</span>
-                               <a href="${escTrack(d.downloadUrl)}" class="btn btn-primary btn-sm" style="padding:5px 10px;font-size:0.75rem;">Télécharger</a>
+                  ? (() => {
+                      const caoItems = o.deliverables.filter((d) => String(d.key || '').startsWith('dwg:') && d.downloadUrl);
+                      const otherItems = o.deliverables.filter((d) => !(String(d.key || '').startsWith('dwg:') && d.downloadUrl));
+                      const caoSelectorHtml =
+                        caoItems.length > 1
+                          ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;background:#f5f7f8;border-radius:6px;margin-bottom:6px;font-size:0.82rem;flex-wrap:wrap;">
+                               <span>✓ <strong>Source CAO modifiable</strong></span>
+                               <div style="display:flex;align-items:center;gap:6px;">
+                                 <select id="clientCaoFormatSelect" style="padding:4px 8px;border-radius:5px;border:1px solid rgba(4,46,56,0.25);font-size:0.75rem;background:#ffffff;">
+                                   ${caoItems.map((c) => `<option value="${escTrack(c.downloadUrl)}">${escTrack(c.formatLabel || c.filename)}</option>`).join('')}
+                                 </select>
+                                 <a id="clientCaoDownloadLink" href="${escTrack(caoItems[0].downloadUrl)}" class="btn btn-primary btn-sm" style="padding:5px 10px;font-size:0.75rem;">Télécharger</a>
+                               </div>
                              </div>`
-                          : `<div style="padding:7px 10px;background:#f5f7f8;border-radius:6px;margin-bottom:6px;font-size:0.8rem;color:#6e695e;">📄 ${escTrack(d.label)} (${escTrack(d.filename)})</div>`
-                      )
-                      .join('')
+                          : caoItems
+                              .map(
+                                (d) =>
+                                  `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;background:#f5f7f8;border-radius:6px;margin-bottom:6px;font-size:0.82rem;">
+                                     <span>✓ ${escTrack(d.label)}</span>
+                                     <a href="${escTrack(d.downloadUrl)}" class="btn btn-primary btn-sm" style="padding:5px 10px;font-size:0.75rem;">Télécharger</a>
+                                   </div>`
+                              )
+                              .join('');
+                      const othersHtml = otherItems
+                        .map((d) =>
+                          d.downloadUrl
+                            ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;background:#f5f7f8;border-radius:6px;margin-bottom:6px;font-size:0.82rem;">
+                                 <span>✓ ${escTrack(d.label)}</span>
+                                 <a href="${escTrack(d.downloadUrl)}" class="btn btn-primary btn-sm" style="padding:5px 10px;font-size:0.75rem;">Télécharger</a>
+                               </div>`
+                            : `<div style="padding:7px 10px;background:#f5f7f8;border-radius:6px;margin-bottom:6px;font-size:0.8rem;color:#6e695e;">📄 ${escTrack(d.label)} (${escTrack(d.filename)})</div>`
+                        )
+                        .join('');
+                      return caoSelectorHtml + othersHtml;
+                    })()
                   : '<div style="font-size:0.82rem;color:#6e695e;">Dossier livré — contactez Master Design si vous souhaitez un renvoi par email.</div>'
               }
             </div>`
@@ -175,6 +200,13 @@
           })()}
         </div>
       `;
+      const caoSelect = document.getElementById('clientCaoFormatSelect');
+      const caoDlLink = document.getElementById('clientCaoDownloadLink');
+      if (caoSelect && caoDlLink) {
+        caoSelect.addEventListener('change', () => {
+          caoDlLink.href = caoSelect.value;
+        });
+      }
       const initPermisBtn = document.getElementById('initClientPermisBtn');
       if (initPermisBtn) {
         initPermisBtn.addEventListener('click', async () => {

@@ -1188,12 +1188,100 @@ async function handleApi(req, res, urlObj) {
               copies: p.copies || '',
               status: p.status,
             })),
+            devisUploaded: Boolean(dossier.devisUploaded),
+            montantEstimeTravaux: Number(dossier.montantEstimeTravaux || 0),
+            mairieFeeBreakdown: dossier.mairieFeeBreakdown,
+            totalAPayerMairie: Number(dossier.totalAPayerMairie || 0),
+            paiementMairieStatut: dossier.paiementMairieStatut || 'non_paye',
+            mairieBankAccount: dossier.mairieBankAccount,
+            latestMairiePayment: dossier.latestMairiePayment,
             updatedAt: dossier.updatedAt,
           },
         },
         null,
         req
       );
+    }
+
+    if (method === 'GET' && pathname === '/api/public/permis/mairies') {
+      const mairies = store.listMairieAccounts().map((m) => m.mairieNom);
+      return sendJson(res, 200, { mairies }, null, req);
+    }
+
+    if (method === 'POST' && pathname === '/api/public/permis/update-meta') {
+      const body = await readJsonBody(req);
+      const token = String(body.token || '').trim();
+      const existing = store.getPermisDossierByToken(token);
+      if (!existing) return sendJson(res, 404, { error: 'Dossier permis introuvable.' }, null, req);
+      if (existing.paiementMairieStatut === 'paye') {
+        return sendJson(res, 400, { error: 'Dossier déjà réglé à la Mairie.' }, null, req);
+      }
+      const patch = {};
+      if (body.mairieCible && String(body.mairieCible).trim()) {
+        patch.mairieCible = String(body.mairieCible).trim();
+      }
+      if (body.typePermis === 'implanter' || body.typePermis === 'batir') {
+        patch.typePermis = body.typePermis;
+      }
+      const updated = store.updatePermisDossier(existing.id, patch);
+      return sendJson(res, 200, { dossier: updated }, null, req);
+    }
+
+    if (method === 'POST' && pathname === '/api/public/permis/update-devis-amount') {
+      const body = await readJsonBody(req);
+      const existing = store.getPermisDossierByToken(body.token || '');
+      if (!existing) return sendJson(res, 404, { error: 'Dossier permis introuvable.' }, null, req);
+      const montant = Math.max(0, Math.round(Number(body.montantEstimeTravaux || 0)));
+      const updated = store.updatePermisDossier(existing.id, { montantEstimeTravaux: montant });
+      return sendJson(res, 200, { dossier: updated }, null, req);
+    }
+
+    if (method === 'POST' && pathname === '/api/public/permis/pay-mairie') {
+      const body = await readJsonBody(req);
+      const token = String(body.token || '').trim();
+      const existing = store.getPermisDossierByToken(token);
+      if (!existing) return sendJson(res, 404, { error: 'Dossier permis introuvable.' }, null, req);
+      if (!existing.devisUploaded && Number(existing.montantEstimeTravaux || 0) <= 0) {
+        return sendJson(res, 400, { error: 'Veuillez d’abord téléverser le devis sommaire pour évaluer les frais Mairie.' }, null, req);
+      }
+      const canal = String(body.canal || 'bank').trim();
+      const autoConfirm = payments.PROVIDER === 'sandbox' && Boolean(body.confirmImmediate);
+      const result = store.initiateMairiePayment(token, {
+        canal,
+        referenceBancaire: body.referenceBancaire || '',
+        autoConfirm,
+      });
+      return sendJson(
+        res,
+        201,
+        {
+          payment: result.payment,
+          dossier: result.dossier,
+          provider: payments.PROVIDER,
+        },
+        null,
+        req
+      );
+    }
+
+    if (method === 'GET' && pathname === '/api/mairie/accounts') {
+      if (!requireStaff(req, res, ['admin', 'mairie', 'engineer', 'onac'])) return;
+      return sendJson(res, 200, { accounts: store.listMairieAccounts() });
+    }
+
+    if (method === 'POST' && pathname === '/api/mairie/accounts') {
+      if (!requireStaff(req, res, ['admin', 'mairie'])) return;
+      const body = await readJsonBody(req);
+      const account = store.upsertMairieAccount(body);
+      return sendJson(res, 200, { account });
+    }
+
+    if (method === 'POST' && pathname === '/api/mairie/payments/confirm') {
+      if (!requireStaff(req, res, ['admin', 'mairie'])) return;
+      const body = await readJsonBody(req);
+      const result = store.confirmMairiePayment(body.paymentId, body.referenceBancaire);
+      if (!result) return sendJson(res, 404, { error: 'Paiement Mairie introuvable.' });
+      return sendJson(res, 200, result);
     }
 
     if (method === 'POST' && pathname === '/api/public/permis/client-dossier') {
@@ -1231,6 +1319,7 @@ async function handleApi(req, res, urlObj) {
         url: `uploads/permis/${safeName}`,
         originalName: path.basename(rawName),
         filename: safeName,
+        montantEstimeTravaux: searchParams.get('montant') ? Number(searchParams.get('montant')) : undefined,
       });
       return sendJson(res, 200, { dossier: updated }, null, req);
     }

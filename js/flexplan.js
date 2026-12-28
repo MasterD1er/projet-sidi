@@ -7,6 +7,7 @@
 
   let selectedPlanId = null;
   let selectedOptions = [];
+  let optionNotes = {};
 
   function populatePlanSelect() {
     const { PLANS } = global.SIDICAM.data;
@@ -36,17 +37,42 @@
 
     container.innerHTML = FLEXPLAN_OPTIONS.map((opt) => {
       const checked = selectedOptions.includes(opt.id);
+      const currentNote = optionNotes[opt.id] || '';
+      const notePrompt =
+        lang === 'en'
+          ? `Describe the expected FlexPlan adjustments for "${opt[lang].name}":`
+          : `Décrivez les ajustements FlexPlan attendus pour « ${opt[lang].name} » :`;
+      const notePlaceholder =
+        lang === 'en'
+          ? 'Specify room dimensions, layout changes, materials, openings...'
+          : 'Précisez les cotes, modifications de pièces, ouvertures, matériaux souhaités...';
       return `
-        <label class="flex-option-card ${checked ? 'is-selected' : ''}">
-          <div class="flex-option-left">
-            <input type="checkbox" value="${opt.id}" ${checked ? 'checked' : ''} data-flex-opt />
-            <div>
-              <div class="flex-option-name">${opt[lang].name}</div>
-              <div class="flex-option-desc">${opt[lang].desc}</div>
+        <div class="flex-option-wrapper ${checked ? 'is-selected' : ''}">
+          <label class="flex-option-card ${checked ? 'is-selected' : ''}">
+            <div class="flex-option-left">
+              <input type="checkbox" value="${opt.id}" ${checked ? 'checked' : ''} data-flex-opt />
+              <div>
+                <div class="flex-option-name">${opt[lang].name}</div>
+                <div class="flex-option-desc">${opt[lang].desc}</div>
+              </div>
             </div>
-          </div>
-          <span class="flex-option-price">${renderDualPriceHtml(opt.price, { prefix: '+', variant: 'stacked' })}</span>
-        </label>
+            <span class="flex-option-price">${renderDualPriceHtml(opt.price, { prefix: '+', variant: 'stacked' })}</span>
+          </label>
+          ${
+            checked
+              ? `<div class="flex-option-note-box">
+                   <label class="flex-option-note-label" for="flexNote_${opt.id}">${notePrompt}</label>
+                   <textarea
+                     id="flexNote_${opt.id}"
+                     class="flex-option-textarea"
+                     data-flex-note="${opt.id}"
+                     rows="2"
+                     placeholder="${notePlaceholder}"
+                   >${currentNote.replace(/</g, '&lt;')}</textarea>
+                 </div>`
+              : ''
+          }
+        </div>
       `;
     }).join('');
 
@@ -57,6 +83,13 @@
         );
         renderOptions();
         updateSummary();
+      });
+    });
+
+    container.querySelectorAll('[data-flex-note]').forEach((ta) => {
+      ta.addEventListener('input', () => {
+        const optId = ta.getAttribute('data-flex-note');
+        if (optId) optionNotes[optId] = ta.value;
       });
     });
   }
@@ -123,12 +156,28 @@
         return sum + (opt ? opt.price : 0);
       }, 0);
 
-      const notes = (document.getElementById('flexNotesInput').value || '').trim();
+      const generalNotes = (document.getElementById('flexNotesInput').value || '').trim();
+      const perOptionLines = selectedOptions
+        .map((id) => {
+          const txt = String(optionNotes[id] || '').trim();
+          if (!txt) return '';
+          const opt = FLEXPLAN_OPTIONS.find((o) => o.id === id);
+          const label = opt ? opt[lang].name : id;
+          return `• ${label} : ${txt}`;
+        })
+        .filter(Boolean);
+      const notes = [...perOptionLines, generalNotes ? `Contraintes terrain : ${generalNotes}` : '']
+        .filter(Boolean)
+        .join(' | ');
 
       global.SIDICAM.cart.addItem({
         planId: plan.id,
         basePrice: plan.price,
         flexOptions: [...selectedOptions],
+        flexOptionNotes: selectedOptions.reduce((acc, id) => {
+          if (optionNotes[id] && optionNotes[id].trim()) acc[id] = optionNotes[id].trim();
+          return acc;
+        }, {}),
         notes,
         totalPrice: plan.price + optionsTotal,
       });

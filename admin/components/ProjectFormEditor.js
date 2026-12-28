@@ -267,11 +267,45 @@
       });
     }
 
+    const [caoFormat, setCaoFormat] = useState('dwg');
+    const caoFormatsList =
+      (global.SIDICAM_DATA && Array.isArray(global.SIDICAM_DATA.CAO_FORMAT_OPTIONS) && global.SIDICAM_DATA.CAO_FORMAT_OPTIONS) || [
+        { key: 'dwg', label: 'AutoCAD (.dwg)', accept: '.dwg' },
+        { key: 'rvt', label: 'Autodesk Revit (.rvt)', accept: '.rvt' },
+        { key: 'pln', label: 'ArchiCAD (.pln)', accept: '.pln' },
+        { key: 'dxf', label: 'DXF Universel (.dxf)', accept: '.dxf' },
+        { key: 'ifc', label: 'BIM / IFC (.ifc)', accept: '.ifc' },
+        { key: 'skp', label: 'SketchUp (.skp)', accept: '.skp' },
+      ];
+
     function updateDeliverable(key, val) {
       setForm((prev) => ({
         ...prev,
         deliverables: { ...prev.deliverables, [key]: val },
       }));
+    }
+
+    function updateCaoFormat(fmtKey, val) {
+      setForm((prev) => {
+        const curDeliv = prev.deliverables || {};
+        const prevMap =
+          curDeliv.dwgFormats && typeof curDeliv.dwgFormats === 'object'
+            ? { ...curDeliv.dwgFormats }
+            : curDeliv.dwg
+              ? { dwg: curDeliv.dwg }
+              : {};
+        if (val) prevMap[fmtKey] = val;
+        else delete prevMap[fmtKey];
+        const primary = prevMap.dwg || Object.values(prevMap)[0] || '';
+        return {
+          ...prev,
+          deliverables: {
+            ...curDeliv,
+            dwg: primary,
+            dwgFormats: prevMap,
+          },
+        };
+      });
     }
 
     function updateDqeQty(key, val) {
@@ -921,6 +955,91 @@
                   label: DELIVERABLE_LABELS[key],
                 })).map(
                   (item) => {
+                    if (item.key === 'dwg') {
+                      const dwgMap =
+                        form.deliverables && form.deliverables.dwgFormats && typeof form.deliverables.dwgFormats === 'object'
+                          ? form.deliverables.dwgFormats
+                          : form.deliverables && form.deliverables.dwg
+                            ? { dwg: form.deliverables.dwg }
+                            : {};
+                      const uploadedEntries = Object.entries(dwgMap).filter(([, u]) => Boolean(u));
+                      const activeMeta = caoFormatsList.find((f) => f.key === caoFormat) || caoFormatsList[0];
+                      return html`
+                        <div key=${item.key} className="p-3 rounded bg-[#f4f6f8] border border-[#042e38]/12 space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <div className="text-xs font-bold text-[#042e38]">${item.label}</div>
+                              <div className="text-[11px] text-[#6e695e]">
+                                Téléversez au moins 3 formats CAO au choix (${uploadedEntries.length} / 3+ fournis)
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <select
+                                value=${caoFormat}
+                                onChange=${(e) => setCaoFormat(e.target.value)}
+                                className="px-2 py-1.5 rounded border border-[#042e38]/20 bg-white text-xs font-semibold text-[#042e38]"
+                              >
+                                ${caoFormatsList.map(
+                                  (f) => html`<option key=${f.key} value=${f.key}>${f.label}</option>`
+                                )}
+                              </select>
+                              <label className="cursor-pointer px-3 py-1.5 rounded bg-white border border-[#042e38]/20 text-xs font-semibold text-[#042e38] hover:border-[#3d879b]">
+                                Uploader
+                                <input
+                                  type="file"
+                                  accept=${activeMeta ? activeMeta.accept : '.dwg,.dxf,.rvt,.pln,.ifc,.skp'}
+                                  className="hidden"
+                                  onChange=${(e) => {
+                                    if (e.target.files && e.target.files[0]) {
+                                      const targetFmt = caoFormat;
+                                      handleRealUpload([e.target.files[0]], 'deliverable', (res) => {
+                                        if (res[0]) updateCaoFormat(targetFmt, res[0].url);
+                                      });
+                                    }
+                                    e.target.value = '';
+                                  }}
+                                />
+                              </label>
+                            </div>
+                          </div>
+
+                          ${uploadedEntries.length > 0
+                            ? html`
+                                <div className="space-y-1.5 pt-1 border-t border-[#042e38]/10">
+                                  ${uploadedEntries.map(([fmtKey, urlVal]) => {
+                                    const fMeta = caoFormatsList.find((f) => f.key === fmtKey);
+                                    const fLabel = fMeta ? fMeta.label : fmtKey.toUpperCase();
+                                    const isUp = String(urlVal).startsWith('/api/deliverables/');
+                                    return html`
+                                      <div key=${fmtKey} className="flex items-center justify-between gap-2 text-xs bg-white px-2.5 py-1.5 rounded border border-[#042e38]/10">
+                                        <div className="min-w-0 truncate">
+                                          <span className="inline-block px-1.5 py-0.5 rounded bg-[#3d879b]/15 text-[#042e38] font-bold text-[10px] mr-1.5">
+                                            ${fLabel}
+                                          </span>
+                                          ${isUp
+                                            ? html`<a href=${urlVal} target="_blank" className="text-[#3d879b] underline">
+                                                ✓ ${cleanFileLabel(urlVal)}
+                                              </a>`
+                                            : urlVal}
+                                        </div>
+                                        <button
+                                          type="button"
+                                          onClick=${() => updateCaoFormat(fmtKey, '')}
+                                          title="Supprimer ce format CAO"
+                                          className="px-1.5 py-0.5 rounded border border-red-200 text-xs font-bold text-red-600 hover:bg-red-50"
+                                        >
+                                          ×
+                                        </button>
+                                      </div>
+                                    `;
+                                  })}
+                                </div>
+                              `
+                            : html`<div className="text-xs text-[#6e695e]">Aucun fichier CAO chargé</div>`}
+                        </div>
+                      `;
+                    }
+
                     const currentVal = (form.deliverables && form.deliverables[item.key]) || '';
                     const isUploaded = currentVal.startsWith('/api/deliverables/');
                     return html`

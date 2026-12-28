@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Demande de permis d'Implanter/Bâtir | SIDI-CAM — Master Design SARL</title>
+  <link rel="icon" type="image/png" href="public/logo-master-design.png" />
+  <link rel="apple-touch-icon" href="public/logo-master-design.png" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Oswald:wght@500;600;700&family=Saira+Stencil+One&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="styles/tokens.css" />
+  <link rel="stylesheet" href="styles/main.css" />
+  <link rel="stylesheet" href="styles/permis.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="index.html" class="brand" aria-label="SIDI-CAM Master Design">
+        <div class="brand-logo">
+          <img src="public/logo-master-design-3d.jpg" alt="Master Design — Design your future" />
+        </div>
+        <div>
+          <div class="brand-title">
+            <span class="brand-wordmark">SIDI-<span class="accent">CAM</span></span>
+          </div>
+          <div class="brand-sub">Système d'Ingénierie Démocratisée &amp; Urbanisme Numérique</div>
+        </div>
+      </a>
+
+      <nav class="main-nav" aria-label="Navigation principale">
+        <a href="index.html#catalogue" class="nav-link">Catalogue de plans</a>
+        <a href="index.html#flexplan" class="nav-link">FlexPlan</a>
+        <a href="index.html#simulateur" class="nav-link">Simulateur budget</a>
+        <a href="permis.html" class="nav-link" style="color:#ffffff;font-weight:700;text-decoration:underline;text-underline-offset:6px;">
+          Demande de permis d'Implanter/Bâtir
+        </a>
+        <a href="verify.html" class="nav-link">Vérificateur Mairie</a>
+      </nav>
+
+      <div class="header-actions">
+        <a href="index.html" class="btn btn-outline btn-sm" style="padding:7px 12px;font-size:0.8rem;">
+          ← Retour accueil
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <section class="permis-hero">
+    <div class="container">
+      <div class="permis-hero-eyebrow">ESPACE CLIENT · PROCÉDURE MUNICIPALE GUIDÉE</div>
+      <h1>Demande de permis d'Implanter / Bâtir</h1>
+      <p>
+        Suivez le parcours étape par étape : identifiez votre commande SIDI-CAM, choisissez la mairie cible, déposez vos pièces et réglez les droits municipaux directement vers le compte officiel de la mairie.
+      </p>
+    </div>
+  </section>
+
+  <main class="container">
+    <div class="permis-layout" id="permisWizardRoot">
+      <!-- Menu vertical pas à pas -->
+      <aside class="permis-stepper-aside" aria-label="Étapes de demande de permis">
+        <div class="permis-stepper-head">
+          <span class="permis-stepper-title">Parcours Permis</span>
+          <span id="permisProgressPct" style="font-size:0.8rem;font-weight:700;color:#3d879b;">0 %</span>
+        </div>
+        <div class="permis-progress-track">
+          <div class="permis-progress-fill" id="permisProgressFill" style="width:20%;"></div>
+        </div>
+        <ol class="permis-vmenu" id="permisVerticalMenu"></ol>
+        <div id="permisDossierPill"></div>
+      </aside>
+
+      <!-- Contenu de l'étape active -->
+      <section class="permis-stage-card" id="permisStageContent" aria-live="polite">
+        Chargement de votre espace permis…
+      </section>
+    </div>
+  </main>
+
+  <script src="src/config/pricing.js"></script>
+  <script src="src/utils/qrcode.js"></script>
+  <script src="js/permis-wizard.js"></script>
+</body>
+</html>

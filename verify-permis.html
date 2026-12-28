@@ -232,9 +232,17 @@
     </section>
   </main>
 
+  <script src="src/config/pricing.js"></script>
   <script src="src/utils/qrcode.js"></script>
   <script>
     (function () {
+      const pricingLib = window.SIDICAM_PRICING || {};
+      function formatDual(fcfa) {
+        if (typeof pricingLib.formatDualPriceText === 'function') {
+          return pricingLib.formatDualPriceText(Number(fcfa || 0));
+        }
+        return Math.round(Number(fcfa || 0)).toLocaleString('fr-FR') + ' FCFA';
+      }
       const params = new URLSearchParams(window.location.search);
       const initialToken = (params.get('token') || params.get('dossier') || '').trim();
       const input = document.getElementById('tokenInput');
@@ -402,6 +410,79 @@
 
             ${missingUploadHtml}
 
+            ${(() => {
+              if (!d.devisUploaded && Number(d.montantEstimeTravaux || 0) <= 0) {
+                return `
+                  <div class="complete-panel" style="border-color:rgba(4,46,56,0.2);">
+                    <div style="font-weight:800;color:#042e38;font-size:14px;">
+                      Évaluation des frais & droits Mairie
+                    </div>
+                    <p style="margin:6px 0 0;font-size:13px;color:#6e695e;">
+                      L’évaluation automatique des droits municipaux (taxe de 1 % + timbres + visite technique) et le canal de paiement vers le compte bancaire de <strong>${d.mairieCible}</strong> s’activeront dès le téléversement du <strong>devis sommaire</strong>.
+                    </p>
+                  </div>
+                `;
+              }
+              const fees = d.mairieFeeBreakdown || {};
+              const bank = d.mairieBankAccount || {};
+              const pay = d.latestMairiePayment;
+              const isPaid = d.paiementMairieStatut === 'paye';
+              const isPending = d.paiementMairieStatut === 'en_attente';
+              return `
+                <div class="complete-panel" style="border-color:#3d879b;background:#f9fbfb;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+                    <div style="font-weight:800;color:#042e38;font-size:15px;">
+                      Évaluation des frais Mairie & Canal de paiement sécurisé
+                    </div>
+                    <span class="banner" style="margin:0;padding:4px 10px;font-size:12px;font-weight:700;">
+                      ${isPaid ? '✓ Payé sur compte Mairie' : isPending ? '⏳ Virement en attente de validation' : 'À régler à la Mairie'}
+                    </span>
+                  </div>
+
+                  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
+                    <label style="font-size:12px;font-weight:700;color:#042e38;">Montant du devis estimatif (FCFA) :</label>
+                    <input type="number" id="devisAmountInput" min="0" step="10000" value="${Number(d.montantEstimeTravaux || 0)}" style="padding:6px 10px;border-radius:6px;border:1px solid rgba(4,46,56,0.25);width:170px;font-weight:700;" ${isPaid ? 'disabled' : ''} />
+                    ${!isPaid ? '<button type="button" id="updateDevisAmountBtn" class="btn btn-outline" style="padding:6px 12px;font-size:12px;">Recalculer les frais</button>' : ''}
+                  </div>
+
+                  <table class="meta-table" style="background:#ffffff;border-radius:8px;padding:8px 12px;">
+                    <tr><th>Taxe municipale (1 % du devis estimatif)</th><td>${formatDual(fees.taxe1Pct || 0)}</td></tr>
+                    <tr><th>Timbres communaux & formulaires</th><td>${formatDual(fees.fraisTimbre || 0)}</td></tr>
+                    <tr><th>Frais d’étude technique & visite de site</th><td>${formatDual(fees.fraisEtudeVisite || 0)}</td></tr>
+                    <tr><th style="color:#042e38;font-size:15px;">Total à payer à la Mairie</th><td style="color:#3d879b;font-size:16px;">${formatDual(d.totalAPayerMairie || 0)}</td></tr>
+                  </table>
+
+                  <div style="margin-top:12px;padding:12px;border-radius:8px;background:#ffffff;border:1px solid rgba(4,46,56,0.15);font-size:13px;">
+                    <div style="font-weight:800;color:#042e38;margin-bottom:4px;">🏦 Compte bancaire bénéficiaire (propriété exclusive de la Mairie)</div>
+                    <div><strong>Mairie :</strong> ${d.mairieCible} · <strong>Banque :</strong> ${bank.banqueNom || '—'}</div>
+                    <div><strong>Intitulé du compte :</strong> ${bank.intituleCompte || '—'}</div>
+                    <div><strong>RIB / IBAN officiel :</strong> <span style="font-family:monospace;font-weight:700;color:#042e38;">${bank.ribIban || 'Non renseigné'}</span></div>
+                  </div>
+
+                  ${
+                    isPaid && pay
+                      ? `<div style="margin-top:12px;padding:12px;border-radius:8px;background:rgba(61,135,155,0.12);border:1px solid #3d879b;font-size:13px;color:#042e38;">
+                           <strong>Quittance Mairie confirmée :</strong> ${pay.id} · Jeton : <span style="font-family:monospace;">${pay.quittanceToken}</span><br/>
+                           Référence bancaire : <strong>${pay.referenceBancaire}</strong> · Montant crédité sur le compte Mairie : <strong>${formatDual(pay.montantFcfa)}</strong>
+                         </div>`
+                      : `
+                        <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                          <select id="mairiePayChannel" style="padding:9px 12px;border-radius:8px;border:1px solid rgba(4,46,56,0.25);font-size:13px;background:#ffffff;">
+                            <option value="bank">Virement bancaire direct vers RIB Mairie</option>
+                            <option value="card">Carte bancaire sécurisée (vers Recette Mairie)</option>
+                            <option value="mtn_momo">MTN MoMo (Trésor / Recette Mairie)</option>
+                            <option value="orange_money">Orange Money (Trésor / Recette Mairie)</option>
+                          </select>
+                          <input type="text" id="mairieBankRefInput" placeholder="Réf. bordereau / virement (optionnel)" style="padding:9px 12px;border-radius:8px;border:1px solid rgba(4,46,56,0.25);font-size:13px;min-width:210px;" />
+                          <button type="button" id="payMairieBtn" class="btn">🔒 Payer les frais Mairie en toute sécurité</button>
+                        </div>
+                        <div id="mairiePayMsg" style="margin-top:8px;font-size:12px;color:#042e38;"></div>
+                      `
+                  }
+                </div>
+              `;
+            })()}
+
             <div class="actions">
               <button type="button" id="dlPermisQrBtn" class="btn">⬇ Télécharger le QR Code (PNG)</button>
               <button type="button" onclick="window.print()" class="btn btn-outline">🖨️ Imprimer l'accusé de réception / reçu</button>
@@ -420,6 +501,43 @@
           document.getElementById('dlPermisQrBtn')?.addEventListener('click', () => {
             if (qrLib && typeof qrLib.downloadQrPng === 'function') {
               qrLib.downloadQrPng(verifyUrl, (d.numeroDossier || d.qrCodeToken) + '-QR.png', { size: 512 });
+            }
+          });
+
+          document.getElementById('updateDevisAmountBtn')?.addEventListener('click', async () => {
+            const amt = Number(document.getElementById('devisAmountInput')?.value || 0);
+            await fetch('/api/public/permis/update-devis-amount', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ token: d.qrCodeToken, montantEstimeTravaux: amt }),
+            });
+            await verifyToken(d.qrCodeToken);
+          });
+
+          document.getElementById('payMairieBtn')?.addEventListener('click', async (ev) => {
+            const btn = ev.currentTarget;
+            const msgEl = document.getElementById('mairiePayMsg');
+            const canal = document.getElementById('mairiePayChannel')?.value || 'bank';
+            const ref = (document.getElementById('mairieBankRefInput')?.value || '').trim();
+            btn.disabled = true;
+            if (msgEl) msgEl.textContent = 'Initialisation du canal sécurisé vers le compte bancaire de la Mairie…';
+            try {
+              const r = await fetch('/api/public/permis/pay-mairie', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  token: d.qrCodeToken,
+                  canal,
+                  referenceBancaire: ref,
+                  confirmImmediate: canal !== 'bank' || Boolean(ref),
+                }),
+              });
+              const out = await r.json();
+              if (!r.ok) throw new Error(out.error || 'Paiement refusé.');
+              await verifyToken(d.qrCodeToken);
+            } catch (err) {
+              if (msgEl) msgEl.textContent = err.message || 'Erreur lors du paiement.';
+              btn.disabled = false;
             }
           });
         } catch (err) {

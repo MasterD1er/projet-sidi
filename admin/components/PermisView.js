@@ -260,26 +260,76 @@
     const [templates, setTemplates] = useState(DEFAULT_TEMPLATES);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
-    const [mode, setMode] = useState('list'); // 'list' | 'form' | 'sig'
+    const [mode, setMode] = useState('list'); // 'list' | 'form' | 'sig' | 'bank'
     const [typeFilter, setTypeFilter] = useState('all');
     const [draft, setDraft] = useState(() => createEmptyDraft(DEFAULT_TEMPLATES));
     const [saving, setSaving] = useState(false);
     const [uploadingKey, setUploadingKey] = useState('');
     const [saveMsg, setSaveMsg] = useState('');
+    const [mairieAccounts, setMairieAccounts] = useState([]);
+    const [bankDraft, setBankDraft] = useState({
+      mairieNom: 'Mairie de Yaoundé 5',
+      banqueNom: 'Trésor Public / CCA Bank Cameroun',
+      intituleCompte: 'Recette Municipale — Mairie de Yaoundé 5',
+      ribIban: '',
+      codeGuichet: 'YDE5-REC',
+      fraisTimbreFcfa: 3000,
+      fraisVisiteImplanterFcfa: 15000,
+      fraisVisiteBatirFcfa: 25000,
+    });
 
     async function fetchDossiers() {
       setLoading(true);
       setError('');
       try {
-        const res = await fetch('/api/permis');
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Chargement impossible.');
+        const [resPermis, resAcc] = await Promise.all([fetch('/api/permis'), fetch('/api/mairie/accounts')]);
+        const data = await resPermis.json();
+        if (!resPermis.ok) throw new Error(data.error || 'Chargement impossible.');
         setDossiers(Array.isArray(data.dossiers) ? data.dossiers : []);
         if (data.templates) setTemplates(data.templates);
+        if (resAcc.ok) {
+          const accData = await resAcc.json();
+          const list = Array.isArray(accData.accounts) ? accData.accounts : [];
+          setMairieAccounts(list);
+          if (list[0]) setBankDraft(list[0]);
+        }
       } catch (err) {
         setError(err.message || 'Erreur lors du chargement des dossiers permis.');
       } finally {
         setLoading(false);
+      }
+    }
+
+    async function handleSaveMairieAccount(e) {
+      e.preventDefault();
+      setError('');
+      setSaveMsg('');
+      try {
+        const res = await fetch('/api/mairie/accounts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(bankDraft),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Enregistrement impossible.');
+        setSaveMsg(`Compte bancaire enregistré pour ${data.account.mairieNom}.`);
+        await fetchDossiers();
+      } catch (err) {
+        setError(err.message || 'Erreur lors de la sauvegarde du compte Mairie.');
+      }
+    }
+
+    async function handleConfirmMairiePayment(paymentId) {
+      try {
+        const res = await fetch('/api/mairie/payments/confirm', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ paymentId }),
+        });
+        if (!res.ok) throw new Error('Confirmation refusée.');
+        await fetchDossiers();
+      } catch (err) {
+        setError(err.message || 'Impossible de confirmer le paiement Mairie.');
       }
     }
 
@@ -497,6 +547,15 @@
             >
               🗺️ Vue SIG (Carte)
             </button>
+            <button
+              type="button"
+              onClick=${() => setMode('bank')}
+              className=${`px-3.5 py-2 rounded text-xs sm:text-sm font-semibold transition ${
+                mode === 'bank' ? 'bg-[#042e38] text-white' : 'bg-[#f5f7f8] text-[#042e38] hover:bg-[#3d879b]/15'
+              }`}
+            >
+              🏦 Comptes & Frais Mairie (${mairieAccounts.length})
+            </button>
           </div>
 
           <button
@@ -513,6 +572,117 @@
 
         ${mode === 'sig' &&
         html`<${PermisSigMap} dossiers=${dossiers} onSelectDossier=${handleEditDossier} />`}
+
+        ${mode === 'bank' &&
+        html`
+          <div className="bg-white rounded-lg border border-[#042e38]/15 p-5 shadow-sm space-y-4">
+            <h3 className="font-display text-lg text-[#042e38] uppercase">
+              Comptes Bancaires Officiels des Mairies & Barème des Frais
+            </h3>
+            <p className="text-xs text-[#6e695e]">
+              Les sommes payées par les demandeurs via le canal sécurisé (1 % + timbres + visite technique) sont orientées vers le compte bancaire appartenant à la Mairie sélectionnée.
+            </p>
+            ${saveMsg &&
+            html`<div className="p-3 rounded bg-[#3d879b]/15 border border-[#3d879b]/35 text-xs font-semibold text-[#042e38]">${saveMsg}</div>`}
+
+            <div className="flex flex-wrap gap-2">
+              ${mairieAccounts.map(
+                (acc) => html`
+                  <button
+                    type="button"
+                    onClick=${() => setBankDraft(acc)}
+                    className=${`px-3 py-1.5 rounded text-xs font-semibold border ${
+                      bankDraft.mairieNom === acc.mairieNom
+                        ? 'bg-[#042e38] text-white border-[#042e38]'
+                        : 'bg-[#f5f7f8] text-[#042e38] border-[#042e38]/20'
+                    }`}
+                  >
+                    ${acc.mairieNom}
+                  </button>
+                `
+              )}
+            </div>
+
+            <form onSubmit=${handleSaveMairieAccount} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-xs font-bold text-[#042e38] mb-1">Nom de la Mairie</label>
+                <input
+                  type="text"
+                  required
+                  value=${bankDraft.mairieNom}
+                  onInput=${(e) => setBankDraft({ ...bankDraft, mairieNom: e.target.value })}
+                  className="w-full px-3 py-2 rounded border border-[#042e38]/25 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#042e38] mb-1">Banque / Trésor</label>
+                <input
+                  type="text"
+                  required
+                  value=${bankDraft.banqueNom}
+                  onInput=${(e) => setBankDraft({ ...bankDraft, banqueNom: e.target.value })}
+                  className="w-full px-3 py-2 rounded border border-[#042e38]/25 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#042e38] mb-1">Intitulé du compte Mairie</label>
+                <input
+                  type="text"
+                  required
+                  value=${bankDraft.intituleCompte}
+                  onInput=${(e) => setBankDraft({ ...bankDraft, intituleCompte: e.target.value })}
+                  className="w-full px-3 py-2 rounded border border-[#042e38]/25 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#042e38] mb-1">RIB / IBAN appartenant à la Mairie</label>
+                <input
+                  type="text"
+                  required
+                  value=${bankDraft.ribIban}
+                  onInput=${(e) => setBankDraft({ ...bankDraft, ribIban: e.target.value })}
+                  className="w-full px-3 py-2 rounded border border-[#042e38]/25 text-xs font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#042e38] mb-1">Timbres & formulaires (FCFA)</label>
+                <input
+                  type="number"
+                  min="0"
+                  value=${bankDraft.fraisTimbreFcfa}
+                  onInput=${(e) => setBankDraft({ ...bankDraft, fraisTimbreFcfa: Number(e.target.value || 0) })}
+                  className="w-full px-3 py-2 rounded border border-[#042e38]/25 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#042e38] mb-1">Visite & étude (Implanter / Bâtir FCFA)</label>
+                <div className="flex gap-2">
+                  <input
+                    type="number"
+                    min="0"
+                    value=${bankDraft.fraisVisiteImplanterFcfa}
+                    onInput=${(e) => setBankDraft({ ...bankDraft, fraisVisiteImplanterFcfa: Number(e.target.value || 0) })}
+                    className="w-1/2 px-2 py-2 rounded border border-[#042e38]/25 text-xs"
+                    title="Permis d'implanter"
+                  />
+                  <input
+                    type="number"
+                    min="0"
+                    value=${bankDraft.fraisVisiteBatirFcfa}
+                    onInput=${(e) => setBankDraft({ ...bankDraft, fraisVisiteBatirFcfa: Number(e.target.value || 0) })}
+                    className="w-1/2 px-2 py-2 rounded border border-[#042e38]/25 text-xs"
+                    title="Permis de bâtir"
+                  />
+                </div>
+              </div>
+              <div className="sm:col-span-2 lg:col-span-3 flex justify-end">
+                <button type="submit" className="px-4 py-2 rounded bg-[#042e38] text-white text-xs font-bold hover:bg-[#3d879b]">
+                  Enregistrer le compte bancaire Mairie
+                </button>
+              </div>
+            </form>
+          </div>
+        `}
 
         ${mode === 'list' &&
         html`
@@ -583,7 +753,14 @@
                                   ${d.piecesProgress ? `${d.piecesProgress.provided} / ${d.piecesProgress.total}` : '0 / 6'}
                                 </td>
                                 <td className="py-2.5 pr-3 font-semibold text-[#042e38]">
-                                  ${formatMoneyDual(d.taxeEstimee1Pct)}
+                                  <div>${formatMoneyDual(d.totalAPayerMairie || d.taxeEstimee1Pct)}</div>
+                                  <div className="text-[11px] text-[#3d879b]">
+                                    ${d.paiementMairieStatut === 'paye'
+                                      ? '✓ Payé Mairie'
+                                      : d.paiementMairieStatut === 'en_attente'
+                                        ? '⏳ Virement en attente'
+                                        : `dont 1 % : ${formatMoneyDual(d.taxeEstimee1Pct)}`}
+                                  </div>
                                 </td>
                                 <td className="py-2.5 pr-3">
                                   <span className=${`px-2 py-0.5 rounded text-xs font-semibold ${meta.bg} ${meta.text}`}>
@@ -591,6 +768,17 @@
                                   </span>
                                 </td>
                                 <td className="py-2.5 text-right space-x-2">
+                                  ${d.paiementMairieStatut === 'en_attente' &&
+                                  d.latestMairiePayment &&
+                                  html`
+                                    <button
+                                      type="button"
+                                      onClick=${() => handleConfirmMairiePayment(d.latestMairiePayment.id)}
+                                      className="px-2.5 py-1 rounded bg-[#3d879b] text-white text-xs font-semibold hover:bg-[#042e38]"
+                                    >
+                                      ✓ Confirmer Mairie
+                                    </button>
+                                  `}
                                   <button
                                     type="button"
                                     onClick=${() => handleEditDossier(d)}
