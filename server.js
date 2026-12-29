@@ -1176,6 +1176,14 @@ async function handleApi(req, res, urlObj) {
             isComplete: dossier.isComplete,
             qrCodeToken: dossier.qrCodeToken,
             piecesProgress: dossier.piecesProgress,
+            pieces: (dossier.pieces || []).map((p) => ({
+              key: p.key,
+              label: p.label,
+              copies: p.copies || '',
+              status: p.status,
+              fileName: p.fileName || '',
+              optional: Boolean(p.optional),
+            })),
             acquiredPieces: (dossier.acquiredPieces || []).map((p) => ({
               key: p.key,
               label: p.label,

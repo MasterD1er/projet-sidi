@@ -93,7 +93,7 @@
     try {
       const res = await fetch(`/api/public/permis/verify?token=${encodeURIComponent(clean)}`, { cache: 'no-store' });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.valid || !data.dossier) {
+      if (!res.ok || !data.dossier) {
         state.error = data.error || 'Dossier introuvable avec ce jeton.';
         return false;
       }
@@ -333,7 +333,10 @@
     }
 
     if (step === 3) {
-      const pieces = Array.isArray(d.pieces) ? d.pieces : [];
+      const pieces =
+        Array.isArray(d.pieces) && d.pieces.length > 0
+          ? d.pieces
+          : [...(d.acquiredPieces || []), ...(d.missingPieces || [])];
       const prog = d.piecesProgress || { provided: 0, total: pieces.length };
       return `
         <div class="permis-stage-header">
@@ -673,6 +676,15 @@
   }
 
   document.addEventListener('DOMContentLoaded', async () => {
+    const mobileMenuBtn = document.getElementById('mobileMenuBtn');
+    const mainNav = document.getElementById('mainNav');
+    if (mobileMenuBtn && mainNav) {
+      mobileMenuBtn.addEventListener('click', () => mainNav.classList.toggle('is-open'));
+      mainNav.querySelectorAll('a').forEach((a) => {
+        a.addEventListener('click', () => mainNav.classList.remove('is-open'));
+      });
+    }
+
     await loadMairies();
     const params = new URLSearchParams(global.location.search);
     const urlToken = (params.get('token') || '').trim();

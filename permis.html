@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Demande de permis d'Implanter/Bâtir | SIDI-CAM — Master Design SARL</title>
+  <meta name="description" content="Parcours client guidé SIDI-CAM (Master Design SARL) : demande de Permis d'Implanter et de Permis de Bâtir, dépôt des pièces, évaluation et paiement des droits municipaux en FCFA." />
   <link rel="icon" type="image/png" href="public/logo-master-design.png" />
   <link rel="apple-touch-icon" href="public/logo-master-design.png" />
 
@@ -16,27 +17,38 @@
   <link rel="stylesheet" href="styles/permis.css" />
 </head>
 <body>
+  <!-- ================= HEADER ================= -->
   <header class="site-header">
-    <div class="container header-inner">
-      <a href="index.html" class="brand" aria-label="SIDI-CAM Master Design">
-        <div class="brand-logo">
-          <img src="public/logo-master-design-3d.jpg" alt="Master Design — Design your future" />
+    <div class="header-topbar">
+      <div class="container topbar-inner">
+        <div class="topbar-meta">
+          <span>Porté par Master Design SARL · Yaoundé, Cameroun</span>
+          <span>·</span>
+          <span>validation ONIGC · validation ONAC · <a href="verify.html" style="color:#ffffff;text-decoration:underline;font-weight:600;">Vérificateur Mairie</a></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="container header-main">
+      <a href="index.html" class="brand-lockup" aria-label="SIDI-CAM Master Design SARL">
+        <!-- Official Master Design Logo (strictly on #ffffff background) -->
+        <div class="md-logo-slot" title="Master Design SARL — Design your future">
+          <img src="public/logo-master-design-3d.jpg" alt="Master Design — Design your future" class="md-logo-img" />
         </div>
         <div>
-          <div class="brand-title">
-            <span class="brand-wordmark">SIDI-<span class="accent">CAM</span></span>
+          <div class="brand-text-main">
+            <span class="brand-sidi">SIDI-CAM</span>
+            <span class="brand-tag">MASTER DESIGN</span>
           </div>
           <div class="brand-sub">Système d'Ingénierie Démocratisée &amp; Urbanisme Numérique</div>
         </div>
       </a>
 
-      <nav class="main-nav" aria-label="Navigation principale">
+      <nav class="main-nav" id="mainNav" aria-label="Navigation principale">
         <a href="index.html#catalogue" class="nav-link">Catalogue de plans</a>
         <a href="index.html#flexplan" class="nav-link">FlexPlan</a>
         <a href="index.html#simulateur" class="nav-link">Simulateur budget</a>
-        <a href="permis.html" class="nav-link" style="color:#ffffff;font-weight:700;text-decoration:underline;text-underline-offset:6px;">
-          Demande de permis d'Implanter/Bâtir
-        </a>
+        <a href="permis.html" class="nav-link is-active" aria-current="page">Demande de permis d'Implanter/Bâtir</a>
         <a href="verify.html" class="nav-link">Vérificateur Mairie</a>
       </nav>
 
@@ -44,6 +56,13 @@
         <a href="index.html" class="btn btn-outline btn-sm" style="padding:7px 12px;font-size:0.8rem;">
           ← Retour accueil
         </a>
+        <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Menu">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <line x1="3" y1="12" x2="21" y2="12"></line>
+            <line x1="3" y1="18" x2="21" y2="18"></line>
+          </svg>
+        </button>
       </div>
     </div>
   </header>
@@ -64,7 +83,7 @@
       <aside class="permis-stepper-aside" aria-label="Étapes de demande de permis">
         <div class="permis-stepper-head">
           <span class="permis-stepper-title">Parcours Permis</span>
-          <span id="permisProgressPct" style="font-size:0.8rem;font-weight:700;color:#3d879b;">0 %</span>
+          <span id="permisProgressPct" style="font-size:0.8rem;font-weight:700;color:#3d879b;">20 %</span>
         </div>
         <div class="permis-progress-track">
           <div class="permis-progress-fill" id="permisProgressFill" style="width:20%;"></div>
@@ -79,6 +98,28 @@
       </section>
     </div>
   </main>
+
+  <!-- ================= FOOTER (strictly #042e38) ================= -->
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <div class="md-logo-slot md-logo-slot--dark md-logo-slot--footer" title="Master Design SARL — Design your future">
+            <img src="public/logo-master-design-3d.jpg" alt="Master Design — Design your future" class="md-logo-img" />
+          </div>
+          <div>
+            <div style="font-family:var(--font-display);font-size:1.3rem;letter-spacing:0.06em;">SIDI-CAM · MASTER DESIGN SARL</div>
+            <div class="footer-meta">Design your future — Architecture bioclimatique &amp; Ingénierie démocratisée.</div>
+          </div>
+        </div>
+        <div class="footer-meta">Master Design SARL · Yaoundé, Cameroun</div>
+      </div>
+      <div class="footer-bottom">
+        <span>Référentiels : validation ONIGC · validation ONAC · Vérificateur Mairie · Normes CEMAC · Eurocodes</span>
+        <span>© 2026 Master Design SARL — SIDI-CAM</span>
+      </div>
+    </div>
+  </footer>
 
   <script src="src/config/pricing.js"></script>
   <script src="src/utils/qrcode.js"></script>
